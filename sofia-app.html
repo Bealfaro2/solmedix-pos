@@ -200,6 +200,16 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
 .sheet input,.sheet select,.sheet textarea{background:var(--surface-2);border-color:var(--line-strong)}
 .overlay{background:rgba(0,0,0,.7)}
 
+/* Notas internas y estado de entrega (igual que Admin) */
+.bub-nota{align-self:center;max-width:86%;background:#fef3c7;color:#78350f;border:1px dashed #d97706}
+.bub-nota .bub-hora{color:#b45309}
+.bub-nota-t{font-size:10px;font-weight:700;margin-bottom:3px;color:#b45309}
+.bub-falla{display:inline-block;margin-top:5px;padding:2px 8px;border-radius:8px;background:#dc2626;color:#fff;font-size:10px;font-weight:600;line-height:1.4}
+.bub-sof[data-sofi]{cursor:pointer}
+.sof-tip{position:fixed;z-index:99999;display:none;max-width:300px;padding:9px 11px;border-radius:9px;background:#0f172a;color:#f1f5f9;font-size:12px;line-height:1.55;box-shadow:0 8px 28px rgba(0,0,0,.4);border:1px solid var(--line-strong);pointer-events:none}
+.sof-tip .t-leido{color:#7dd3fc}.sof-tip .t-mal{color:#fca5a5}.sof-tip .t-gris{color:#94a3b8;font-size:11px}
+.campo-nota{font-size:11px;color:var(--text-3);margin-top:4px;line-height:1.35}
+
 .login-eye .eye-off{display:none}
 .login-eye.showing .eye-open{display:none}
 .login-eye.showing .eye-off{display:block}
@@ -275,10 +285,10 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
     </div>
     <div class="quick-actions" aria-label="Acciones rápidas">
       <button class="quick-action" onclick="abrirModalGuia()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7M12 11v10"/></svg><span>Guía</span></button>
-      <button class="quick-action" onclick="enviarDatosPago()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Pago</span></button>
-      <button class="quick-action" onclick="enviarUbicacion()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Ubicación</span></button>
+      <button class="quick-action" id="btn-pago" onclick="enviarDatosPago()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Pago</span></button>
+      <button class="quick-action" id="btn-ubicacion" onclick="enviarUbicacion()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Ubicación</span></button>
       <button class="quick-action" onclick="document.getElementById('input-archivo').click()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 1 1-2.8-2.8l8.9-8.9"/></svg><span>Adjuntar</span></button>
-      <button class="quick-action" onclick="reactivarChat()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M5.5 15a8 8 0 1 0 1.2-8.7L4 10"/></svg><span>Reiniciar</span></button>
+      <button class="quick-action" id="btn-reiniciar" onclick="reactivarChat()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6"/><path d="M5.5 15a8 8 0 1 0 1.2-8.7L4 10"/></svg><span>Reiniciar</span></button>
       <input type="file" id="input-archivo" accept="image/*,application/pdf" style="display:none" onchange="adjuntarArchivo(this)">
     </div>
     <div class="chat-body" id="chat-body"></div>
@@ -288,6 +298,8 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
         <option value="pago_confirmado">Pago confirmado</option>
         <option value="disponibilidad_confirmada">Disponibilidad confirmada</option>
         <option value="producto_listo">Producto listo para recoger</option>
+        <option value="aviso_llegada">📦 Avisar llegada (plantilla · sirve aunque pasen 24 h)</option>
+        <option value="nota_para_sofia">📝 Nota para Sofía (el cliente NO la ve)</option>
       </select>
       <div class="campos on" id="campos-instruccion">
         <div style="margin-bottom:4px">
@@ -303,6 +315,10 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
       </div>
       <div class="campos" id="campos-listo">
         <input type="text" id="c-detalle-listo" placeholder="Detalle (opcional, ej: Trae el resto: $850)">
+      </div>
+      <div class="campos" id="campos-llegada">
+        <input type="text" id="c-medicamento-llegada" placeholder="Medicamento que llegó (ej: Dexmitron 50 mg c/50 tabletas)">
+        <div class="campo-nota">Plantilla aprobada por Meta: le llega al cliente aunque lleve más de 24 h sin escribir. Dice: «ya nos llegó [medicamento], el medicamento que nos pediste que te avisáramos».</div>
       </div>
       <div class="compose-foot">
         <div id="estado-envio"></div>
@@ -322,7 +338,8 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
     <div class="fr"><label>Estado</label><input type="text" id="g-estado" placeholder="Ciudad de Mexico"></div>
     <div class="fr"><label>Municipio</label><input type="text" id="g-municipio" placeholder="Cuauhtemoc"></div>
     <div class="fr"><label>Colonia</label><input type="text" id="g-colonia" placeholder="Juarez"></div>
-    <div class="hint">Estafeta (más rápida) con DHL de respaldo. Puede tardar unos segundos.</div>
+    <div class="fr"><label>Entre calles</label><input type="text" id="g-entre-calles" placeholder="Ej: Entre Av. Paseo de los Leones y Alejandro de Rodas"></div>
+    <div class="hint">Las entre calles se envían a Skydropx como referencia del domicilio. Estafeta (más rápida) con DHL de respaldo. Puede tardar unos segundos.</div>
     <div id="g-alerta" style="font-size:12px; margin-top:4px; min-height:16px"></div>
     <div class="sheet-actions">
       <button class="btn" onclick="cerrarModalGuia()">Cancelar</button>
@@ -453,10 +470,23 @@ function jsonp(url, callback) {
   document.head.appendChild(script);
 }
 function apiGet(accion, callback) { jsonp(API_URL+'?accion='+accion, function(err,res){ callback(err,res); }); }
+// Acciones que mandan mensajes a clientes: NUNCA se reintentan solas y, si no hay respuesta, se avisa que pudo haber salido
+var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia'];
+function errorLegible(msg) { var e = new Error(msg); e.toString = function(){ return msg; }; return e; }
 function apiPost(data, callback) {
+  var accion = data && data.accion;
   data = authData(data, 'sofia_pwa');
   var encoded = encodeURIComponent(JSON.stringify(data));
-  jsonp(API_URL+'?_data='+encoded, function(err,res){ callback(err,res); });
+  jsonp(API_URL+'?_data='+encoded, function(err,res){
+    if (err) {
+      if (err.message === 'Timeout' && ACCIONES_SIN_REINTENTO.indexOf(accion) >= 0) {
+        err = errorLegible('No se recibió respuesta en 20 s. El mensaje pudo haberse enviado: revisa el chat antes de volver a intentarlo.');
+      } else {
+        err = errorLegible(err.message === 'Timeout' ? 'Tiempo de espera agotado' : err.message);
+      }
+    }
+    callback(err,res);
+  });
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -504,8 +534,12 @@ function conectarSSE() {
       actualizarPresencia(datos.numero, datos.viendo);
       return;
     }
+    if (datos.tipo === 'estatus') {   // WhatsApp avisó que un mensaje se envió, entregó, leyó o falló
+      if (clienteActual && datos.numero && num10(datos.numero) === num10(clienteActual.numero)) programarRecargaEstatus();
+      return;
+    }
     var numero = datos.numero || '';
-    if (clienteActual && (!numero || numero === clienteActual.numero)) {
+    if (chatAbierto() && (!numero || numero === clienteActual.numero)) {
       abrirChat(clienteActual.numero, clienteActual.nombre);
     }
     cargarConversaciones();
@@ -573,6 +607,11 @@ function cargarConversaciones() {
   apiGet('conversaciones_sofia', function(err, res) {
     if (err || !res || !res.ok) { cont.innerHTML = '<div class="estado">Error al cargar</div>'; return; }
     ultimaLista = res.conversaciones || [];
+    // Si hay un chat abierto, se mantiene marcado como visto con su estado más reciente
+    if (chatAbierto()) {
+      var actual = ultimaLista.filter(function(c){ return c.numero === clienteActual.numero; })[0];
+      if (actual) marcarVisto(actual);
+    }
     renderLista();
   });
 }
@@ -592,7 +631,7 @@ function renderLista() {
   cont.innerHTML = lista.map(function(c){
     var nombre = esc(c.nombre || c.numero);
     var prev = esc((c.ultimo_mensaje || c.ultima_respuesta || '').slice(0,45));
-    var noVisto = esNoVisto(c);
+    var noVisto = !(chatAbierto() && clienteActual.numero === c.numero) && esNoVisto(c);
     var matchTag = (filtro && c._matchMed && c._matchMed.length) ? '<div class="item-match">Coincidencias: '+esc(c._matchMed.join(', '))+'</div>' : '';
     return '<div class="item" onclick="abrirChat(\''+c.numero+'\',\''+esc(c.nombre||'').replace(/\'/g,"")+'\')">'+
       '<div class="item-top"><div class="item-nombre">'+(noVisto?'<span class="dot"></span>':'')+'<span class="txt">'+nombre+'</span></div>'+
@@ -621,6 +660,152 @@ function fechaEtiqueta(fechaStr) {
 
 var chatHiloLength = 0;
 var chatUltimaFecha = null;
+function chatAbierto() { return !!clienteActual && document.getElementById('vista-chat').classList.contains('on'); }
+
+/* ── ESTATUS DE ENTREGA: enviado / entregado / leído / no entregado (misma lógica que Admin) ── */
+// Filas de conversaciones_sofia que NO son mensajes enviados al cliente: notas internas y la anulación de un pago
+var MARCADORES_INTERNOS = { '[NOTA PARA SOFÍA]': '📝 Nota para Sofía · el cliente no la ve', '[PAGO ANULADO POR ADMINISTRACIÓN]': '↩️ Pago anulado: el aviso de pago verificado se envió por error · el cliente no lo ve' };
+function etiquetaInterna(m) { return MARCADORES_INTERNOS[String((m && m.mensaje_cliente) || '').trim()] || ''; }
+var hiloDatos = [];
+var estatusEventos = [];
+var estatusMapa = {};
+var estatusNumero = '';
+var estatusTimer = null;
+
+function parseTs(fecha, hora) {
+  var f = String(fecha || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  var h = String(hora || '').replace(/[  ]/g, ' ').trim().toLowerCase().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/);
+  if (!f || !h) return null;
+  var hh = (+h[1]) % 12 + (h[4] === 'p' ? 12 : 0);
+  return Date.UTC(+f[3], +f[2] - 1, +f[1], hh, +h[2], +(h[3] || 0)) + 6 * 3600000;   // Monterrey = UTC−6, sin horario de verano
+}
+// Empareja en orden cada mensaje enviado con los eventos de entrega de Gupshup (ver explicación en Admin)
+function emparejarEstatus(hilo, eventos) {
+  var M = [];
+  (hilo || []).forEach(function (m, i) { var ts = parseTs(m.fecha, m.hora); if (m.respuesta_sofia && ts !== null && !etiquetaInterna(m)) M.push({ i: i, ts: ts }); });
+  M.sort(function (a, b) { return a.ts - b.ts || a.i - b.i; });
+  var porId = {};
+  (eventos || []).forEach(function (e) { if (e.id) (porId[e.id] = porId[e.id] || []).push(e); });
+  var G = Object.keys(porId).map(function (id) {
+    return { id: id, primero: Math.min.apply(null, porId[id].map(function (e) { return e.ts; })), eventos: porId[id] };
+  }).sort(function (a, b) { return a.primero - b.primero; });
+  var out = {};
+  if (!M.length || !G.length) return out;
+  var desde = M[0].ts - 3000;
+  G = G.filter(function (g) { return g.primero >= desde; });
+  var n = M.length, m = G.length;
+  var R = 1000, TOL = 3000, VENTANA = 180000, ESPERA_TIPICA = 3000;
+  function costo(i, j) { var d = G[j].primero - M[i].ts; if (d < -TOL || d > VENTANA) return null; return Math.abs(d - ESPERA_TIPICA) / 1000; }
+  var dp = [], pasos = [];
+  for (var a = 0; a <= n; a++) { dp.push(new Array(m + 1).fill(0)); pasos.push(new Array(m + 1).fill(0)); }
+  for (var i = 1; i <= n; i++) {
+    for (var j = 1; j <= m; j++) {
+      var mejor = dp[i - 1][j], paso = 1;
+      if (dp[i][j - 1] > mejor) { mejor = dp[i][j - 1]; paso = 2; }
+      var c = costo(i - 1, j - 1);
+      if (c !== null && dp[i - 1][j - 1] + R - c > mejor) { mejor = dp[i - 1][j - 1] + R - c; paso = 3; }
+      dp[i][j] = mejor; pasos[i][j] = paso;
+    }
+  }
+  var x = n, y = m;
+  while (x > 0 && y > 0) {
+    var p = pasos[x][y];
+    if (p === 3) { out[M[x - 1].i] = G[y - 1].eventos; x--; y--; } else if (p === 1) x--; else y--;
+  }
+  return out;
+}
+function num10(n) { return String(n || '').replace(/\D/g, '').slice(-10); }
+function cargarEstatus(numero) {
+  if (!numero) return;
+  fetch(RAILWAY_URL + '/panel/estatus?numero=' + encodeURIComponent(numero), { headers: { 'x-panel-secret': PANEL_SECRET } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (res) {
+      if (!res || !res.ok) return;
+      if (!clienteActual || num10(clienteActual.numero) !== num10(numero)) return;   // ya se abrió otro chat
+      estatusEventos = res.eventos || [];
+      estatusNumero = numero;
+      recalcularEstatus();
+    })
+    .catch(function () {});
+}
+function programarRecargaEstatus() {
+  clearTimeout(estatusTimer);
+  estatusTimer = setTimeout(function () { if (clienteActual) cargarEstatus(clienteActual.numero); }, 1200);
+}
+function resumenEstatus(evs) {
+  var r = { enviado: 0, entregado: 0, leido: 0, falla: '' };
+  (evs || []).forEach(function (e) {
+    if (e.estatus === 'sent' && (!r.enviado || e.ts < r.enviado)) r.enviado = e.ts;
+    else if (e.estatus === 'delivered' && (!r.entregado || e.ts < r.entregado)) r.entregado = e.ts;
+    else if (e.estatus === 'read' && (!r.leido || e.ts < r.leido)) r.leido = e.ts;
+    else if (e.estatus === 'failed' && !r.falla) r.falla = e.detalle || 'failed';
+  });
+  return r;
+}
+function fallo(evs) { var r = resumenEstatus(evs); return !!r.falla && !r.entregado && !r.leido; }
+function recalcularEstatus() {
+  estatusMapa = emparejarEstatus(hiloDatos, estatusEventos);
+  pintarFallidos();
+  if (window.tipRefrescar) window.tipRefrescar();
+}
+function pintarFallidos() {
+  var burbujas = document.querySelectorAll('#chat-body .bub-sof[data-sofi]');
+  for (var i = 0; i < burbujas.length; i++) {
+    var b = burbujas[i], evs = estatusMapa[+b.getAttribute('data-sofi')];
+    var falla = !!evs && fallo(evs), marca = b.querySelector('.bub-falla');
+    if (falla && !marca) b.insertAdjacentHTML('beforeend', '<div class="bub-falla">✗ No entregado · toca para ver el motivo</div>');
+    else if (!falla && marca) marca.parentNode.removeChild(marca);
+  }
+}
+function causaFalla(d) {
+  d = String(d || '');
+  if (/470|re-engagement|24 hours/i.test(d)) return 'Pasaron más de 24 h desde el último mensaje del cliente. Fuera de esa ventana WhatsApp solo deja enviar plantillas aprobadas. (código 470)';
+  if (/131049/.test(d)) return 'WhatsApp no entregó este mensaje de plantilla para cuidar la calidad del número. (código 131049)';
+  if (/131026/.test(d)) return 'El número no puede recibir el mensaje: puede que no tenga WhatsApp o no haya aceptado sus condiciones. (código 131026)';
+  if (/132018/.test(d)) return 'La plantilla se rechazó por un texto con saltos de línea o espacios no permitidos. (código 132018)';
+  return d.replace(/^code:\s*/i, 'Código ').slice(0, 140) || 'WhatsApp no entregó el mensaje.';
+}
+function fmtHora(ts) {
+  var o = { timeZone: 'America/Monterrey' }, d = new Date(ts);
+  var hora = d.toLocaleTimeString('es-MX', { timeZone: o.timeZone, hour: 'numeric', minute: '2-digit', hour12: true });
+  var mismoDia = d.toLocaleDateString('es-MX', o) === new Date().toLocaleDateString('es-MX', o);
+  return (mismoDia ? '' : d.toLocaleDateString('es-MX', { timeZone: o.timeZone, day: '2-digit', month: '2-digit' }) + ' ') + hora;
+}
+function textoEstatus(idx) {
+  if (!clienteActual || estatusNumero !== clienteActual.numero) return '<span class="t-gris">Consultando el estado…</span>';
+  var evs = estatusMapa[idx];
+  if (!evs || !evs.length) {
+    var tsMsg = parseTs((hiloDatos[idx] || {}).fecha, (hiloDatos[idx] || {}).hora);
+    var viejo = tsMsg !== null && (Date.now() - tsMsg) > 20 * 86400000;
+    return '<b>Sin información de entrega</b><br><span class="t-gris">' + (viejo ? 'El mensaje tiene más de 20 días: ya no se conservan sus estados.' : 'WhatsApp no avisó nada de este mensaje.') + '</span>';
+  }
+  var r = resumenEstatus(evs);
+  if (r.leido) return '<span class="t-leido"><b>✓✓ Leído por el cliente</b></span> · ' + fmtHora(r.leido) + '<br><span class="t-gris">Entregado: ' + fmtHora(r.entregado || r.leido) + '<br>Enviado: ' + fmtHora(r.enviado || r.entregado || r.leido) + '</span>';
+  if (r.entregado) return '<b>✓✓ Entregado</b> · ' + fmtHora(r.entregado) + '<br><span class="t-gris">Enviado: ' + fmtHora(r.enviado || r.entregado) + '<br>Sin lectura confirmada: el cliente aún no lo abre, o tiene desactivados los acuses de lectura.</span>';
+  if (r.falla) return '<span class="t-mal"><b>✗ No se pudo entregar</b></span><br><span class="t-gris">' + esc(causaFalla(r.falla)) + '</span>';
+  return '<b>✓ Enviado</b> · ' + fmtHora(r.enviado) + '<br><span class="t-gris">Aún sin entregar: el cliente puede estar sin conexión.</span>';
+}
+// En el iPhone no hay "hover": se toca la burbuja azul para ver su estado; tocar fuera o hacer scroll lo cierra
+(function iniciarTooltipEstatus() {
+  var tip = null, actual = null;
+  function asegurar() { if (!tip) { tip = document.createElement('div'); tip.className = 'sof-tip'; document.body.appendChild(tip); } return tip; }
+  function ocultar() { actual = null; if (tip) tip.style.display = 'none'; }
+  function colocar(b) {
+    var t = asegurar(), r = b.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    var x = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
+    var y = r.top - h - 8; if (y < 8) y = r.bottom + 8;
+    t.style.left = x + 'px'; t.style.top = y + 'px';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('#chat-body .bub-sof[data-sofi]') : null;
+    if (!b) { ocultar(); return; }
+    if (b === actual) { ocultar(); return; }
+    actual = b; var t = asegurar(); t.innerHTML = textoEstatus(+b.getAttribute('data-sofi')); t.style.display = 'block'; colocar(b);
+  });
+  document.addEventListener('scroll', ocultar, true);
+  window.tipOcultar = ocultar;
+  window.tipRefrescar = function () { if (actual && tip && tip.style.display === 'block') { tip.innerHTML = textoEstatus(+actual.getAttribute('data-sofi')); colocar(actual); } };
+})();
 
 function abrirChat(numero, nombre) {
   var esRefrescoMismoChat = clienteActual && clienteActual.numero === numero && document.getElementById('vista-chat').classList.contains('on');
@@ -646,19 +831,27 @@ function abrirChat(numero, nombre) {
       if (!esRefrescoMismoChat) body.innerHTML = '<div class="estado">Error al cargar</div>';
       return;
     }
-    if (esRefrescoMismoChat && res.hilo.length <= chatHiloLength) return;
+    if (!clienteActual || clienteActual.numero !== numero) return;   // el usuario ya cambió de chat
+    if (esRefrescoMismoChat && res.hilo.length <= chatHiloLength) { cargarEstatus(numero); return; }   // sin mensajes nuevos: solo se actualizan los estados
 
     var cercaDelFinal = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
     var mensajesAPintar = esRefrescoMismoChat ? res.hilo.slice(chatHiloLength) : res.hilo;
+    var baseIdx = esRefrescoMismoChat ? chatHiloLength : 0;
 
-    var htmlNuevo = mensajesAPintar.map(function(m){
+    var htmlNuevo = mensajesAPintar.map(function(m, j){
+      var idxHilo = baseIdx + j;
       var b = '';
       if (m.fecha !== chatUltimaFecha) {
         chatUltimaFecha = m.fecha;
         b += '<div style="text-align:center;margin:10px 0"><span class="date-chip">'+fechaEtiqueta(m.fecha)+'</span></div>';
       }
-      if (m.mensaje_cliente) b += '<div class="bub bub-cli">'+esc(m.mensaje_cliente)+'<div class="bub-hora">'+m.hora+'</div></div>';
-      if (m.respuesta_sofia) b += '<div class="bub bub-sof">'+esc(m.respuesta_sofia)+'<div class="bub-hora">'+m.hora+'</div></div>';
+      var etiqueta = etiquetaInterna(m);
+      if (etiqueta) {
+        b += '<div class="bub bub-nota"><div class="bub-nota-t">'+etiqueta+'</div>'+esc(m.respuesta_sofia)+'<div class="bub-hora">'+m.hora+'</div></div>';
+      } else {
+        if (m.mensaje_cliente) b += '<div class="bub bub-cli">'+esc(m.mensaje_cliente)+'<div class="bub-hora">'+m.hora+'</div></div>';
+        if (m.respuesta_sofia) b += '<div class="bub bub-sof" data-sofi="'+idxHilo+'">'+esc(m.respuesta_sofia)+'<div class="bub-hora">'+m.hora+'</div></div>';
+      }
       return b;
     }).join('');
 
@@ -668,6 +861,9 @@ function abrirChat(numero, nombre) {
       body.innerHTML = htmlNuevo;
     }
     chatHiloLength = res.hilo.length;
+    hiloDatos = res.hilo;
+    if (!esRefrescoMismoChat) { estatusMapa = {}; estatusNumero = ''; }
+    cargarEstatus(numero);
 
     if (!esRefrescoMismoChat || cercaDelFinal) {
       body.scrollTop = body.scrollHeight;
@@ -675,16 +871,21 @@ function abrirChat(numero, nombre) {
   });
 }
 function volverALista() {
+  if (window.tipOcultar) window.tipOcultar();
   document.getElementById('vista-chat').classList.remove('on');
   document.getElementById('vista-lista').classList.remove('off');
   cargarConversaciones();
 }
 function cambiarTipo() {
   var tipo = document.getElementById('tipo').value;
-  document.getElementById('campos-instruccion').classList.toggle('on', tipo==='instruccion');
+  document.getElementById('campos-instruccion').classList.toggle('on', tipo==='instruccion' || tipo==='nota_para_sofia');
+  document.getElementById('c-mensaje').placeholder = tipo==='nota_para_sofia' ? 'Escribe lo que Sofía debe saber. El cliente NO verá esta nota (ej: Ofrecer 2 opciones...)' : 'Escribe tu mensaje para el cliente...';
   document.getElementById('campos-pago').classList.toggle('on', tipo==='pago_confirmado');
   document.getElementById('campos-disp').classList.toggle('on', tipo==='disponibilidad_confirmada');
   document.getElementById('campos-listo').classList.toggle('on', tipo==='producto_listo');
+  document.getElementById('campos-llegada').classList.toggle('on', tipo==='aviso_llegada');
+  var etiquetaBtn = document.querySelector('#btn-enviar span');
+  if (etiquetaBtn) etiquetaBtn.textContent = tipo==='nota_para_sofia' ? 'Guardar nota' : 'Enviar al cliente';
 }
 
 function cAplicarNegritas() {
@@ -704,11 +905,19 @@ function cAplicarNegritas() {
   }
 }
 
+var enviandoComando = false;
 function enviarComando() {
-  if (!clienteActual) return;
+  if (!clienteActual) { alert('Selecciona primero una conversación'); return; }
+  if (enviandoComando) return;
   var tipo = document.getElementById('tipo').value;
+  if (tipo === 'aviso_llegada') { enviarAvisoLlegada(); return; }
   var payload = { accion:'enviar_comando_sofia', tipo:tipo, cliente:clienteActual.numero };
-  if (tipo==='instruccion') {
+  var esNota = (tipo === 'nota_para_sofia');
+  if (esNota) {   // el Apps Script no conoce este tipo: viaja como instrucción con prefijo y Railway la guarda sin enviarla
+    var nota = document.getElementById('c-mensaje').value.trim();
+    if (!nota) { alert('Escribe la nota para Sofía'); return; }
+    payload.tipo = 'instruccion'; payload.mensaje = '[NOTA PARA SOFIA] ' + nota;
+  } else if (tipo==='instruccion') {
     payload.mensaje = document.getElementById('c-mensaje').value.trim();
     if (!payload.mensaje) { alert('Escribe el mensaje'); return; }
   } else if (tipo==='pago_confirmado') {
@@ -720,14 +929,48 @@ function enviarComando() {
   }
   var estado = document.getElementById('estado-envio');
   estado.textContent = 'Enviando...';
+  var btnEnviar = document.getElementById('btn-enviar');
+  enviandoComando = true; btnEnviar.disabled = true;
   apiPost(payload, function(err, res) {
+    enviandoComando = false; btnEnviar.disabled = false;
     if (err || !res || !res.ok) { estado.textContent = 'Error: '+((res&&res.error)||err); return; }
-    estado.textContent = 'Enviado';
+    estado.textContent = esNota ? 'Nota guardada: el cliente no la verá' : 'Enviado';
     document.getElementById('c-mensaje').value = '';
     document.getElementById('c-entrega').value = '';
     document.getElementById('c-detalle-disp').value = '';
-    setTimeout(function(){ abrirChat(clienteActual.numero, clienteActual.nombre); estado.textContent=''; }, 1000);
+    document.getElementById('c-detalle-listo').value = '';
+    setTimeout(function(){ if (clienteActual) abrirChat(clienteActual.numero, clienteActual.nombre); estado.textContent=''; }, 1000);
   });
+}
+
+// Aviso de llegada con plantilla: va directo a Railway (sin Apps Script, sin reintentos automáticos)
+var enviandoLlegada = false;
+function enviarAvisoLlegada() {
+  if (enviandoLlegada) return;
+  var medicamento = document.getElementById('c-medicamento-llegada').value.trim();
+  if (!medicamento) { alert('Escribe qué medicamento llegó'); return; }
+  if (!confirm('Se le enviará a ' + (clienteActual.nombre || clienteActual.numero) + ' el aviso de que ya llegó:\n\n' + medicamento + '\n\n¿Enviar?')) return;
+  var estado = document.getElementById('estado-envio');
+  var btnEnviar = document.getElementById('btn-enviar');
+  estado.textContent = 'Enviando aviso...';
+  enviandoLlegada = true; btnEnviar.disabled = true;
+  fetch(RAILWAY_URL + '/panel/aviso-llegada', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-panel-secret': PANEL_SECRET },
+    body: JSON.stringify({ numero: clienteActual.numero, nombre: clienteActual.nombre || '', medicamento: medicamento })
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(res){
+    enviandoLlegada = false; btnEnviar.disabled = false;
+    if (res && res.ok) {
+      estado.textContent = 'Aviso enviado';
+      document.getElementById('c-medicamento-llegada').value = '';
+      setTimeout(function(){ if (clienteActual) abrirChat(clienteActual.numero, clienteActual.nombre); estado.textContent=''; }, 1200);
+    } else {
+      estado.textContent = ((res && (res.error || res.resultado)) || 'Error desconocido');
+    }
+  })
+  .catch(function(){ enviandoLlegada = false; btnEnviar.disabled = false; estado.textContent = 'Error de conexión: revisa en el chat si el aviso salió antes de reintentar'; });
 }
 
 function abrirModalGuia() {
@@ -739,6 +982,7 @@ function abrirModalGuia() {
   document.getElementById('g-estado').value = est ? est.estado : '';
   document.getElementById('g-municipio').value = est ? est.municipio : '';
   document.getElementById('g-colonia').value = est ? est.colonia : '';
+  document.getElementById('g-entre-calles').value = '';
   document.getElementById('g-alerta').textContent = '';
   document.getElementById('modal-guia').classList.add('on');
 }
@@ -751,6 +995,7 @@ function enviarGuia() {
   var estado = document.getElementById('g-estado').value.trim();
   var municipio = document.getElementById('g-municipio').value.trim();
   var colonia = document.getElementById('g-colonia').value.trim();
+  var entreCalles = document.getElementById('g-entre-calles').value.trim();
   var alerta = document.getElementById('g-alerta');
   if (!medicamento || !calle || !cp || !estado || !municipio || !colonia) {
     alerta.style.color = '#fca5a5'; alerta.textContent = 'Todos los campos son obligatorios.'; return;
@@ -759,7 +1004,8 @@ function enviarGuia() {
   btn.disabled = true; alerta.style.color = 'var(--text-3)'; alerta.textContent = 'Cotizando y generando guía...';
   apiPost({
     accion: 'enviar_comando_sofia', tipo: 'generar_guia', cliente: clienteActual.numero,
-    medicamento: medicamento, calle: calle, cp: cp, estado: estado, municipio: municipio, colonia: colonia
+    medicamento: medicamento, calle: calle, cp: cp, estado: estado, municipio: municipio, colonia: colonia,
+    entre_calles: entreCalles
   }, function(err, res) {
     btn.disabled = false;
     if (err || !res || !res.ok) { alerta.style.color = '#fca5a5'; alerta.textContent = 'Error: ' + ((res&&res.error)||err); return; }
@@ -774,7 +1020,11 @@ function enviarDatosPago() {
     '💳 Transferencia (Mercado Pago)\nCLABE: 7229 6902 0443 7467 86\nTitular: Solmedix Soluciones Médicas SA de CV\n\n' +
     '🏪 Depósito en efectivo en Oxxo\nTarjeta SPIN: 2242 1705 8006 4662\n\n' +
     'En cuanto hagas el pago, mándame el comprobante por aquí mismo 😊';
+  var btn = document.getElementById('btn-pago');
+  if (btn.disabled) return;
+  btn.disabled = true;
   apiPost({ accion:'enviar_comando_sofia', tipo:'instruccion', cliente: clienteActual.numero, mensaje: mensaje }, function(err, res) {
+    btn.disabled = false;
     if (err || !res || !res.ok) { alert('Error: ' + ((res&&res.error)||err)); return; }
     abrirChat(clienteActual.numero, clienteActual.nombre);
   });
@@ -783,7 +1033,11 @@ function enviarDatosPago() {
 function enviarUbicacion() {
   if (!clienteActual) return;
   var mensaje = '📍 Estamos en Paseo de los Leones 1629, Las Cumbres 1er sector, Monterrey, Nuevo León.\nAquí está la ubicación en Google Maps: https://maps.app.goo.gl/CEg1BnYUYcdcJrj27';
+  var btn = document.getElementById('btn-ubicacion');
+  if (btn.disabled) return;
+  btn.disabled = true;
   apiPost({ accion:'enviar_comando_sofia', tipo:'instruccion', cliente: clienteActual.numero, mensaje: mensaje }, function(err, res) {
+    btn.disabled = false;
     if (err || !res || !res.ok) { alert('Error: ' + ((res&&res.error)||err)); return; }
     abrirChat(clienteActual.numero, clienteActual.nombre);
   });
@@ -793,9 +1047,13 @@ function reactivarChat() {
   if (!clienteActual) return;
   var nombre = clienteActual.nombre || clienteActual.numero;
   if (!confirm('¿Reactivar conversación con ' + nombre + '? Se enviará la plantilla de seguimiento aprobada por WhatsApp.')) return;
+  var btn = document.getElementById('btn-reiniciar');
+  var lbl = btn.querySelector('span');
+  btn.disabled = true; if (lbl) lbl.textContent = 'Enviando...';
   apiPost({ accion:'reactivar_chat_sofia', numero:clienteActual.numero, nombre:clienteActual.nombre||'' }, function(err, res) {
+    btn.disabled = false; if (lbl) lbl.textContent = 'Reiniciar';
     if (err || !res || !res.ok) { alert('Error: '+((res&&res.error)||err)); return; }
-    alert('Plantilla enviada.');
+    alert('Plantilla enviada. Si el cliente responde, la conversación se reabre normal.');
   });
 }
 
@@ -864,7 +1122,7 @@ async function activarNotificaciones() {
 // ── Respaldo por si el canal en tiempo real se corta — cada 60 segundos ──
 setInterval(function() {
   if (!perfilActual) return;
-  if (clienteActual) abrirChat(clienteActual.numero, clienteActual.nombre);
+  if (chatAbierto()) abrirChat(clienteActual.numero, clienteActual.nombre);
 }, 60000);
 
 // ── Auto-actualización de la lista de conversaciones — cada 3 minutos ──
