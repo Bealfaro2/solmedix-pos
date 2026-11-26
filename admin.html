@@ -2058,6 +2058,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
         <button class="nav-tab on" id="it-lotes" onclick="inventarioTab('lotes')">Por lote</button>
         <button class="nav-tab" id="it-reporte" onclick="inventarioTab('reporte')">Reporte</button>
         <button class="nav-tab" id="it-carga" onclick="inventarioTab('carga')">Carga Excel</button>
+        <button class="nav-tab" id="it-bajas" onclick="inventarioTab('bajas')">Bajas</button>
       </div>
       <div id="inv-control-stats" class="control-kpi-grid" style="margin-bottom:18px"></div>
 
@@ -2117,6 +2118,58 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
         </div>
       </div>
     </div>
+      <!-- BAJAS DE INVENTARIO -->
+      <div id="si-bajas" style="display:none">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:8px;flex-wrap:wrap">
+            <div class="ptitle" style="margin:0">Bajas de inventario</div>
+            <div style="display:flex;gap:6px">
+              <button class="btn btns" onclick="actualizarDatos()">Actualizar</button>
+              <button class="btn btns btno" onclick="exportarBajasCSV()">Exportar CSV</button>
+            </div>
+          </div>
+          <p style="font-size:12px;color:var(--text-3);margin:0 0 12px">Salidas de inventario que no son venta. Para dar de baja usa el botón <strong>Baja</strong> en "Por lote" o <strong>Dar de baja</strong> en Vencimientos. Las bajas nunca se borran: el administrador puede revertirlas.</p>
+          <div class="module-toolbar" style="display:flex;gap:10px;align-items:flex-end;margin-bottom:14px;flex-wrap:wrap">
+            <div><label style="font-size:11px;color:var(--text-3);display:block">Desde</label><input type="date" id="bj-desde" onchange="renderBajas()"/></div>
+            <div><label style="font-size:11px;color:var(--text-3);display:block">Hasta</label><input type="date" id="bj-hasta" onchange="renderBajas()"/></div>
+            <div id="bj-suc-wrap"><label style="font-size:11px;color:var(--text-3);display:block">Sucursal</label>
+              <select id="bj-suc" onchange="renderBajas()">
+                <option value="">Todas</option>
+                <option value="MTY">Monterrey</option>
+                <option value="SLP">San Luis Potosí</option>
+              </select>
+            </div>
+            <div><label style="font-size:11px;color:var(--text-3);display:block">Motivo</label>
+              <select id="bj-motivo" onchange="renderBajas()">
+                <option value="">Todos</option>
+                <option value="caducidad">Caducidad</option>
+                <option value="devolucion_proveedor">Devolución a proveedor</option>
+                <option value="dano">Daño o deterioro</option>
+                <option value="ajuste_conteo">Ajuste por conteo físico</option>
+              </select>
+            </div>
+            <div><label style="font-size:11px;color:var(--text-3);display:block">Estado</label>
+              <select id="bj-estado" onchange="renderBajas()">
+                <option value="">Todas</option>
+                <option value="activa">Activas</option>
+                <option value="revertida">Revertidas</option>
+              </select>
+            </div>
+          </div>
+          <div id="bj-stats" class="control-kpi-grid" style="margin-bottom:14px"></div>
+          <div style="overflow-x:auto">
+            <table class="tbl">
+              <thead><tr>
+                <th>Fecha</th><th>Suc.</th><th>Medicamento</th><th>Lote</th>
+                <th style="text-align:right">Cant.</th><th style="text-align:right">Valor</th>
+                <th>Motivo</th><th>Detalle</th><th>Usuario</th><th>Estado</th><th></th>
+              </tr></thead>
+              <tbody id="bajas-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <!-- CARGA MASIVA EXCEL -->
       <div id="si-carga" style="display:none">
         <div class="panel">
@@ -2284,6 +2337,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
           <th style="text-align:center">Vencimiento</th>
           <th style="text-align:right">Días restantes</th>
           <th style="text-align:right">Valor en riesgo</th>
+          <th></th>
         </tr></thead>
         <tbody id="venc-body"></tbody>
       </table>
@@ -3010,6 +3064,46 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
   </div>
 </div>
 
+<!-- MODAL BAJA DE INVENTARIO -->
+<div class="overlay" id="modal-baja-overlay" onclick="if(event.target===this)cerrarModalBaja()">
+  <div class="modal" style="max-width:460px">
+    <h2 style="margin-bottom:4px">Baja de inventario</h2>
+    <p style="font-size:12px;color:var(--text-3);margin-bottom:14px">Salida de piezas que no es venta. Queda registrada con motivo, usuario y valor.</p>
+    <div id="baja-med-nombre" style="font-size:14px;color:var(--text);font-weight:600"></div>
+    <div id="baja-lote-info" style="font-size:12px;color:var(--text-2);margin-bottom:14px;font-family:var(--mono)"></div>
+    <input type="hidden" id="baja-lote-id"/>
+    <div class="fr"><label>Motivo *</label>
+      <select id="baja-motivo" onchange="bajaCambioMotivo()">
+        <option value="">Selecciona un motivo</option>
+        <option value="caducidad">Caducidad</option>
+        <option value="devolucion_proveedor">Devolución a proveedor</option>
+        <option value="dano">Daño o deterioro</option>
+        <option value="ajuste_conteo">Ajuste por conteo físico</option>
+      </select>
+    </div>
+    <div class="fr"><label id="baja-cant-label">Cantidad (piezas) *</label>
+      <input type="number" id="baja-cantidad" step="1" oninput="bajaRecalcular()"/>
+      <div id="baja-cant-hint" style="font-size:11px;color:var(--text-3);margin-top:4px;display:none">Positivo = sobrante (entran piezas) · Negativo = faltante (salen piezas).</div>
+    </div>
+    <div class="fr" id="baja-row-folio" style="display:none"><label>Folio de constancia de destrucción (opcional)</label>
+      <input type="text" id="baja-folio" placeholder="Puedes capturarlo después desde el historial"/>
+    </div>
+    <div class="fr" id="baja-row-nc" style="display:none"><label>Monto de la nota de crédito ($)</label>
+      <input type="number" id="baja-monto-nc" min="0" step="0.01"/>
+      <div style="font-size:11px;color:var(--text-3);margin-top:4px">Por defecto: cantidad × costo unitario. Queda como <strong>pendiente</strong> hasta marcarla aplicada en el historial.</div>
+    </div>
+    <div class="fr"><label id="baja-notas-label">Notas</label>
+      <textarea id="baja-notas" rows="2" style="width:100%;resize:vertical"></textarea>
+    </div>
+    <div id="baja-resumen" style="background:rgba(24,95,165,.08);border:1px solid rgba(24,95,165,.25);border-radius:var(--radius-sm);padding:10px 12px;font-size:12px;color:var(--text-2);line-height:1.6"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn" onclick="cerrarModalBaja()">Cancelar</button>
+      <button class="btn btnp" id="btn-confirmar-baja" onclick="confirmarBaja()">Registrar baja</button>
+    </div>
+    <div id="baja-alrt" style="display:none;margin-top:8px"></div>
+  </div>
+</div>
+
 <!-- MODAL RESURTIR -->
 <div class="overlay" id="modal-resurtir-overlay" onclick="if(event.target===this)cerrarResurtir()">
   <div class="modal" style="max-width:500px">
@@ -3191,6 +3285,7 @@ var PWD_HASH = btoa('Suzuki18&');
 var ventas=[], clientes=[], medicamentos=[], lotes=[], compras=[], caja=[];
 var gastosFiscales=[], gastosNF=[];
 var pagosCompras=[];
+var bajas=[];
 var gfPendientes=[];
 var perfilActual=''; // 'admin', 'mty', 'slp'
 var configSistema={};
@@ -3257,7 +3352,7 @@ function aplicarPermisos() {
 function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
   var total=7, listo=0;
-  function done(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); var sc=document.getElementById('sec-compras'); if(sc&&sc.style.display==='block') renderCompras(); var si=document.getElementById('sec-inventario')||document.getElementById('sec-lotes'); if(si&&si.style.display==='block') renderInventario(); var ccr=document.getElementById('cl-creditos'); if(ccr&&ccr.style.display==='block') renderCreditosTab(); } }
+  function done(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); var sc=document.getElementById('sec-compras'); if(sc&&sc.style.display==='block') renderCompras(); var si=document.getElementById('sec-inventario')||document.getElementById('sec-lotes'); if(si&&si.style.display==='block') renderInventario(); var ccr=document.getElementById('cl-creditos'); if(ccr&&ccr.style.display==='block') renderCreditosTab(); var sbj=document.getElementById('si-bajas'); if(si&&si.style.display==='block'&&sbj&&sbj.style.display==='block') renderBajas(); var svc=document.getElementById('sec-vencimientos'); if(svc&&svc.style.display==='block') renderVencimientos(); } }
   apiGet('get_all', function(e,d){
     if(!e && d){
       clientes=(d.clientes)||[]; ventas=((d.ventas)||[]).reverse();
@@ -3266,6 +3361,7 @@ function actualizarDatos() {
       gastosNF=(d.gastos_no_fiscales)||[]; caja=(d.caja)||[];
       pagosCompras=(d.pagos_compras)||[];
       creditos=(d.creditos)||[];
+      bajas=(d.bajas)||[];
     }
     listo=total; done();
   });
@@ -4054,7 +4150,7 @@ function sofEnviarAvisoLlegada() {
 }
 
 // Acciones que mandan mensajes a clientes: NUNCA se reintentan solas (el reintento a los 20 s duplicaba el mensaje aunque el primero ya hubiera salido)
-var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia'];
+var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia', 'registrar_baja', 'revertir_baja'];
 
 function apiPostViaJSONP(data, callback, _intentoReintento) {
   data = authData(data, 'admin');
@@ -4120,6 +4216,7 @@ function cargarTodo() {
       gastosNF       = (d.gastos_no_fiscales)||[];
       pagosCompras   = (d.pagos_compras)||[];
       creditos       = (d.creditos)||[];
+      bajas          = (d.bajas)||[];
     }
     // Fallback individual si get_all no disponible
     else {
@@ -4131,6 +4228,7 @@ function cargarTodo() {
       apiGet('gastos_fiscales',   function(e2,d2){ gastosFiscales=(d2&&d2.gastos_fiscales)||[]; });
       apiGet('gastos_no_fiscales',function(e2,d2){ gastosNF=(d2&&d2.gastos_no_fiscales)||[]; });
       apiGet('creditos', function(e2,d2){ creditos=(d2&&d2.creditos)||[]; });
+      apiGet('bajas',    function(e2,d2){ bajas=(d2&&d2.bajas)||[]; });
     }
     listo=total; check();
   });
@@ -5466,6 +5564,7 @@ function renderVencimientos() {
     var costo = Number(l.costo) || 0;
     var stock = Number(l.existencias) || 0;
     todos.push({
+      lote_id:l.id,
       medicamento:l.medicamento,lote:l.lote,sucursal:l.sucursal||'MTY',existencias:stock,
       fecha_vencimiento:venc,diasRestantes:diasRestantes,valorRiesgo:stock*costo
     });
@@ -5493,7 +5592,7 @@ function renderVencimientos() {
   }).sort(function(a,b){ return a.diasRestantes-b.diasRestantes; });
 
   if (!alertas.length) {
-    document.getElementById('venc-body').innerHTML='<tr><td colspan="7" class="es">Sin alertas de vencimiento para el período seleccionado</td></tr>';
+    document.getElementById('venc-body').innerHTML='<tr><td colspan="8" class="es">Sin alertas de vencimiento para el período seleccionado</td></tr>';
     return;
   }
 
@@ -5508,7 +5607,8 @@ function renderVencimientos() {
       '<td class="num">'+a.existencias+'</td>'+
       '<td style="text-align:center">'+a.fecha_vencimiento+'</td>'+
       '<td style="text-align:center"><span class="status-pill '+badgeClass+'">'+badgeText+'</span></td>'+
-      '<td class="num mono">$'+a.valorRiesgo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td></tr>';
+      '<td class="num mono">$'+a.valorRiesgo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>'+
+      '<td class="actions-col">'+(a.existencias>0?'<button class="btn btns" onclick="abrirModalBaja(\''+a.lote_id+'\',\'caducidad\')">Dar de baja</button>':'')+'</td></tr>';
   });
   document.getElementById('venc-body').innerHTML=html;
 }
@@ -5623,7 +5723,12 @@ function buscarTrazabilidad() {
     }
   }
 
-  if (!comprasLote.length && !ventasLote.length) {
+  // Buscar en bajas de inventario
+  var bajasLote = bajas.filter(function(b){ return String(b.lote).toUpperCase() === loteQuery; });
+  if (perfilActual === 'mty') bajasLote = bajasLote.filter(function(b){ return (b.sucursal||'MTY') === 'MTY'; });
+  if (perfilActual === 'slp') bajasLote = bajasLote.filter(function(b){ return b.sucursal === 'SLP'; });
+
+  if (!comprasLote.length && !ventasLote.length && !bajasLote.length) {
     cont.innerHTML = '<div class="es">No se encontro informacion para el lote <strong>'+loteQuery+'</strong></div>';
     return;
   }
@@ -5652,6 +5757,17 @@ function buscarTrazabilidad() {
     html += '</tbody></table></div></div>';
   } else if (comprasLote.length) {
     html += '<div style="background:rgba(38,51,72,.4);border-radius:8px;padding:10px 12px;font-size:13px;color:#888">Este lote aun no tiene ventas registradas.</div>';
+  }
+
+  if (bajasLote.length) {
+    html += '<div style="margin-top:16px"><div style="font-weight:600;font-size:13px;color:#b45309;margin-bottom:8px">Bajas de inventario</div>';
+    html += '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Fecha</th><th>Sucursal</th><th>Medicamento</th><th>Motivo</th><th style="text-align:right">Cant.</th><th style="text-align:right">Valor</th><th>Usuario</th><th>Estado</th></tr></thead><tbody>';
+    for (var i=0;i<bajasLote.length;i++) {
+      var bj=bajasLote[i];
+      var cantBj=bj.motivo==='ajuste_conteo'?((Number(bj.cantidad)>0?'+':'')+bj.cantidad):bj.cantidad;
+      html+='<tr'+(bj.estado==='revertida'?' style="opacity:.55"':'')+'><td>'+bajaEsc(String(bj.fecha||'').slice(0,16))+'</td><td>'+bajaEsc(bj.sucursal)+'</td><td>'+bajaEsc(bj.medicamento)+'</td><td>'+bajaEsc(BAJA_MOTIVOS[bj.motivo]||bj.motivo)+'</td><td style="text-align:right">'+bajaEsc(cantBj)+'</td><td style="text-align:right">'+bajaMoney(bj.valor)+'</td><td>'+bajaEsc(bj.usuario)+'</td><td>'+bajaEsc(bj.estado||'activa')+'</td></tr>';
+    }
+    html += '</tbody></table></div></div>';
   }
 
   cont.innerHTML = html;
@@ -6454,7 +6570,7 @@ function renderLotesAdmin(lista){
       '<td class="num">'+stockLote+' pzas</td>'+
       '<td title="'+tip+'">'+badge+'<div class="cell-meta">'+tip+'</div></td>'+
       '<td class="num mono">$'+Number(l.costo||0).toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>'+
-      '<td class="actions-col"><button class="btn btns" onclick="abrirEditarLote(\''+l.id+'\')">Editar</button><button class="btn btns" onclick="abrirResurtir(\''+l.med_id+'\',\''+l.medicamento.replace(/'/g,'&#39;')+'\')">Resurtir</button></td></tr>';
+      '<td class="actions-col"><button class="btn btns" onclick="abrirEditarLote(\''+l.id+'\')">Editar</button><button class="btn btns" onclick="abrirResurtir(\''+l.med_id+'\',\''+l.medicamento.replace(/'/g,'&#39;')+'\')">Resurtir</button>'+(stockLote>0?'<button class="btn btns" onclick="abrirModalBaja(\''+l.id+'\',\'\')">Baja</button>':'')+'</td></tr>';
   }
   tbody.innerHTML=html;
 }
@@ -6560,6 +6676,264 @@ function guardarEdicionLote(){
   });
 }
 function loteAlrt(msg,tipo){var el=document.getElementById('lote-alrt');el.className='alrt '+(tipo==='e'?'ale':'als');el.textContent=msg;el.style.display='block';}
+
+// ════════════════════════════════════════════════════════════════
+//  BAJAS DE INVENTARIO — modal, historial, acciones
+//  El servidor valida perfil, sucursal, existencias y duplicados;
+//  aquí solo se valida para avisar antes de enviar.
+// ════════════════════════════════════════════════════════════════
+var BAJA_MOTIVOS = {
+  caducidad:            'Caducidad',
+  devolucion_proveedor: 'Devolución a proveedor',
+  dano:                 'Daño o deterioro',
+  ajuste_conteo:        'Ajuste por conteo físico'
+};
+var bajaEnviando = false;
+function bajaEsc(s){ return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function bajaMoney(n){ return '$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function bajaEsMerma(b){ return b.motivo==='caducidad' || b.motivo==='dano' || (b.motivo==='ajuste_conteo' && Number(b.cantidad)<0); }
+function bajaLoteLocal(loteId){
+  for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(loteId)) return lotes[i]; }
+  return null;
+}
+function bajaPuedeLote(l){
+  var s=String(l.sucursal||'MTY').toUpperCase();
+  if(perfilActual==='admin') return true;
+  if(perfilActual==='mty') return s==='MTY';
+  if(perfilActual==='slp') return s==='SLP';
+  return false;
+}
+function bajaAlrt(msg,tipo){var el=document.getElementById('baja-alrt');el.className='alrt '+(tipo==='e'?'ale':tipo==='i'?'ali':'als');el.textContent=msg;el.style.display='block';}
+
+function abrirModalBaja(loteId, motivo){
+  var l=bajaLoteLocal(loteId);
+  if(!l){ alert('No se encontró el lote. Presiona Actualizar e intenta de nuevo.'); return; }
+  if(!bajaPuedeLote(l)){ alert('Tu perfil solo puede dar de baja lotes de su sucursal. Este lote es de '+(l.sucursal||'MTY')+'.'); return; }
+  document.getElementById('baja-lote-id').value=l.id;
+  document.getElementById('baja-med-nombre').textContent=l.medicamento;
+  document.getElementById('baja-lote-info').textContent='Lote '+l.lote+' · '+(l.sucursal||'MTY')+' · Existencias actuales: '+(Number(l.existencias)||0)+' pzas · Costo unit. '+bajaMoney(l.costo);
+  document.getElementById('baja-motivo').value=motivo||'';
+  document.getElementById('baja-cantidad').value='';
+  document.getElementById('baja-folio').value='';
+  document.getElementById('baja-monto-nc').value='';
+  document.getElementById('baja-monto-nc').dataset.editado='';
+  document.getElementById('baja-notas').value='';
+  document.getElementById('baja-alrt').style.display='none';
+  var btn=document.getElementById('btn-confirmar-baja'); btn.disabled=false; btn.textContent='Registrar baja';
+  bajaCambioMotivo();
+  document.getElementById('modal-baja-overlay').classList.add('show');
+  setTimeout(function(){ var c=document.getElementById('baja-cantidad'); if(c) c.focus(); },50);
+}
+function cerrarModalBaja(){ document.getElementById('modal-baja-overlay').classList.remove('show'); }
+
+function bajaCambioMotivo(){
+  var m=document.getElementById('baja-motivo').value;
+  var cant=document.getElementById('baja-cantidad');
+  document.getElementById('baja-row-folio').style.display=(m==='caducidad'||m==='dano')?'':'none';
+  document.getElementById('baja-row-nc').style.display=m==='devolucion_proveedor'?'':'none';
+  document.getElementById('baja-cant-hint').style.display=m==='ajuste_conteo'?'':'none';
+  document.getElementById('baja-cant-label').textContent=m==='ajuste_conteo'?'Diferencia contra el sistema (piezas) *':'Cantidad (piezas) *';
+  document.getElementById('baja-notas-label').textContent=m==='ajuste_conteo'?'Notas * (obligatorias: explica el conteo)':'Notas';
+  if(m==='ajuste_conteo') cant.removeAttribute('min'); else cant.setAttribute('min','1');
+  bajaRecalcular();
+}
+
+function bajaRecalcular(){
+  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
+  var res=document.getElementById('baja-resumen');
+  if(!l){ res.innerHTML=''; return; }
+  var m=document.getElementById('baja-motivo').value;
+  var cant=parseInt(document.getElementById('baja-cantidad').value,10);
+  var costo=Number(l.costo)||0, exist=Number(l.existencias)||0;
+  var nc=document.getElementById('baja-monto-nc');
+  if(!m){ res.innerHTML='Selecciona el motivo de la baja.'; return; }
+  if(isNaN(cant)||cant===0){ res.innerHTML='Captura la cantidad.'; if(m==='devolucion_proveedor'&&!nc.dataset.editado) nc.value=''; return; }
+  var valor=Math.round(Math.abs(cant)*costo*100)/100;
+  if(m==='devolucion_proveedor' && !nc.dataset.editado) nc.value=valor.toFixed(2);
+  var delta=m==='ajuste_conteo'?cant:-cant;
+  var queda=exist+delta;
+  var tipo;
+  if(m==='devolucion_proveedor') tipo='No es merma: se espera nota de crédito del proveedor.';
+  else if(m==='ajuste_conteo' && cant>0) tipo='Sobrante: ajuste a favor (no es merma).';
+  else tipo='<strong style="color:#fca5a5">Cuenta como merma</strong> en Utilidad.';
+  var html='Valor: <strong>'+bajaMoney(valor)+'</strong> ('+Math.abs(cant)+' × '+bajaMoney(costo)+')<br>'+
+    'El lote pasa de '+exist+' a <strong>'+queda+'</strong> pzas.<br>'+tipo;
+  if(queda<0) html+='<br><strong style="color:#fca5a5">No hay suficientes existencias para esta baja.</strong>';
+  if(m!=='ajuste_conteo' && cant<0) html+='<br><strong style="color:#fca5a5">La cantidad debe ser mayor a cero.</strong>';
+  res.innerHTML=html;
+}
+
+function confirmarBaja(){
+  if(bajaEnviando) return;
+  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
+  if(!l){ bajaAlrt('No se encontró el lote.','e'); return; }
+  if(!bajaPuedeLote(l)){ bajaAlrt('Tu perfil no puede dar de baja lotes de '+(l.sucursal||'MTY')+'.','e'); return; }
+  var m=document.getElementById('baja-motivo').value;
+  var cantTxt=document.getElementById('baja-cantidad').value.trim();
+  var cant=Number(cantTxt);
+  var notas=document.getElementById('baja-notas').value.trim();
+  var exist=Number(l.existencias)||0;
+  if(!m){ bajaAlrt('Selecciona el motivo.','e'); return; }
+  if(!cantTxt || !isFinite(cant) || cant===0 || Math.floor(cant)!==cant){ bajaAlrt('La cantidad debe ser un número entero distinto de cero.','e'); return; }
+  if(m!=='ajuste_conteo' && cant<0){ bajaAlrt('La cantidad debe ser mayor a cero.','e'); return; }
+  var delta=m==='ajuste_conteo'?cant:-cant;
+  if(delta<0 && -delta>exist){ bajaAlrt('Solo hay '+exist+' pza(s) en el lote; no se pueden sacar '+(-delta)+'.','e'); return; }
+  if(m==='ajuste_conteo' && !notas){ bajaAlrt('En el ajuste por conteo físico las notas son obligatorias.','e'); return; }
+  var payload={ accion:'registrar_baja', lote_id:l.id, motivo:m, cantidad:cant, notas:notas };
+  if(m==='caducidad'||m==='dano') payload.folio_constancia_destruccion=document.getElementById('baja-folio').value.trim();
+  if(m==='devolucion_proveedor'){
+    var nc=document.getElementById('baja-monto-nc').value.trim();
+    if(nc!=='' && (!isFinite(Number(nc)) || Number(nc)<0)){ bajaAlrt('El monto de la nota de crédito no es válido.','e'); return; }
+    payload.monto_nota_credito=nc;
+  }
+  var texto='¿Registrar '+(m==='ajuste_conteo'?'ajuste de '+(cant>0?'+':'')+cant:'baja de '+cant)+' pza(s) de '+l.medicamento+' (lote '+l.lote+') por "'+BAJA_MOTIVOS[m]+'"?';
+  if(!confirm(texto)) return;
+  var btn=document.getElementById('btn-confirmar-baja');
+  bajaEnviando=true; btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Registrando...';
+  bajaAlrt('Registrando baja...','i');
+  apiPostViaJSONP(payload, function(err,res){
+    bajaEnviando=false; btn.disabled=false; btn.textContent='Registrar baja';
+    if(err){ bajaAlrt('Sin respuesta del servidor. La baja pudo haberse registrado: presiona Actualizar y revisa el historial antes de reintentar.','e'); return; }
+    if(!res || !res.ok){ bajaAlrt((res&&(res.mensaje||res.auth_reason||res.error))||'Error desconocido del servidor','e'); return; }
+    if(res.baja) bajas.push(res.baja);
+    for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(l.id)){ lotes[i].existencias=res.nuevaExistencia; break; } }
+    bajaRefrescarVistas();
+    bajaAlrt('Baja #'+(res.baja?res.baja.id:'')+' registrada. El lote quedó con '+res.nuevaExistencia+' pzas.'+(res.aviso?' Atención: '+res.aviso:''), res.aviso?'e':'s');
+    setTimeout(function(){ if(!res.aviso) cerrarModalBaja(); }, 1400);
+  });
+}
+
+function bajaRefrescarVistas(){
+  renderLotesAdmin();
+  var sv=document.getElementById('sec-vencimientos'); if(sv&&sv.style.display==='block') renderVencimientos();
+  var sb=document.getElementById('si-bajas'); if(sb&&sb.style.display==='block') renderBajas();
+  var sl=document.getElementById('sec-lotes'); var sr=document.getElementById('si-reporte');
+  if(sl&&sl.style.display==='block'&&sr&&sr.style.display==='block') renderInventario();
+}
+
+function bajasFiltradas(){
+  var desde=(document.getElementById('bj-desde')||{}).value||'';
+  var hasta=(document.getElementById('bj-hasta')||{}).value||'';
+  var suc=(document.getElementById('bj-suc')||{}).value||'';
+  var mot=(document.getElementById('bj-motivo')||{}).value||'';
+  var est=(document.getElementById('bj-estado')||{}).value||'';
+  if(perfilActual==='mty') suc='MTY';
+  if(perfilActual==='slp') suc='SLP';
+  return bajas.filter(function(b){
+    var f=String(b.fecha||'').slice(0,10);
+    if(desde && f<desde) return false;
+    if(hasta && f>hasta) return false;
+    if(suc && String(b.sucursal||'MTY')!==suc) return false;
+    if(mot && b.motivo!==mot) return false;
+    if(est && (b.estado||'activa')!==est) return false;
+    return true;
+  }).sort(function(a,b){ return String(b.fecha).localeCompare(String(a.fecha)) || (Number(b.id)-Number(a.id)); });
+}
+
+function renderBajas(){
+  var sw=document.getElementById('bj-suc-wrap'); if(sw) sw.style.display=perfilActual==='admin'?'':'none';
+  var src=bajasFiltradas();
+  window._bajasData=src;
+  var activas=src.filter(function(b){ return (b.estado||'activa')==='activa'; });
+  var mermas=activas.filter(bajaEsMerma).reduce(function(s,b){return s+(Number(b.valor)||0);},0);
+  var ncPend=activas.filter(function(b){return b.motivo==='devolucion_proveedor'&&b.estado_nc==='pendiente';});
+  var ncTotal=ncPend.reduce(function(s,b){return s+(Number(b.monto_nota_credito)||0);},0);
+  var sinFolio=activas.filter(function(b){return (b.motivo==='caducidad'||b.motivo==='dano')&&!b.folio_constancia_destruccion;}).length;
+  var st=document.getElementById('bj-stats');
+  if(st) st.innerHTML=
+    '<div class="control-kpi"><div class="control-kpi-label">Bajas activas</div><div class="control-kpi-value">'+activas.length+'</div></div>'+
+    '<div class="control-kpi risk"><div class="control-kpi-label">Mermas</div><div class="control-kpi-value money">'+bajaMoney(mermas)+'</div></div>'+
+    '<div class="control-kpi warn"><div class="control-kpi-label">Notas de crédito pendientes</div><div class="control-kpi-value money">'+bajaMoney(ncTotal)+'</div><div class="control-kpi-sub">'+ncPend.length+' devolución(es)</div></div>'+
+    '<div class="control-kpi"><div class="control-kpi-label">Sin folio de constancia</div><div class="control-kpi-value">'+sinFolio+'</div></div>';
+  var tb=document.getElementById('bajas-body');
+  if(!tb) return;
+  if(!src.length){ tb.innerHTML='<tr><td colspan="11" class="es">Sin bajas para los filtros seleccionados</td></tr>'; return; }
+  var html='';
+  src.forEach(function(b){
+    var activa=(b.estado||'activa')==='activa';
+    var det=[];
+    if(b.motivo==='devolucion_proveedor') det.push('NC '+bajaMoney(b.monto_nota_credito)+' · <span class="status-pill '+(b.estado_nc==='aplicada'?'status-ok':'status-warn')+'">'+(b.estado_nc||'pendiente')+'</span>');
+    if(b.motivo==='caducidad'||b.motivo==='dano') det.push(b.folio_constancia_destruccion?'Constancia: <span class="mono">'+bajaEsc(b.folio_constancia_destruccion)+'</span>':'<span style="color:var(--text-3)">Sin folio de constancia</span>');
+    if(b.motivo==='ajuste_conteo') det.push(Number(b.cantidad)>0?'Sobrante (a favor)':'Faltante (merma)');
+    if(b.notas) det.push('<span style="color:var(--text-3)">'+bajaEsc(b.notas)+'</span>');
+    var acc='';
+    if(activa && (b.motivo==='caducidad'||b.motivo==='dano')) acc+='<button class="btn btns" onclick="bajaCapturarFolio(\''+bajaEsc(b.id)+'\')">'+(b.folio_constancia_destruccion?'Editar folio':'Capturar folio')+'</button>';
+    if(activa && b.motivo==='devolucion_proveedor' && b.estado_nc!=='aplicada') acc+='<button class="btn btns" onclick="bajaMarcarNC(\''+bajaEsc(b.id)+'\')">NC aplicada</button>';
+    if(activa && perfilActual==='admin') acc+='<button class="btn btnd btns" onclick="bajaRevertir(\''+bajaEsc(b.id)+'\')">Revertir</button>';
+    var cant=b.motivo==='ajuste_conteo'?(Number(b.cantidad)>0?'+':'')+b.cantidad:b.cantidad;
+    html+='<tr'+(activa?'':' style="opacity:.55"')+'>'+
+      '<td class="mono" style="white-space:nowrap">'+bajaEsc(String(b.fecha||'').slice(0,16))+'</td>'+
+      '<td><span class="neutral-tag">'+bajaEsc(b.sucursal)+'</span></td>'+
+      '<td><div class="cell-primary">'+bajaEsc(b.medicamento)+'</div><div class="cell-meta">#'+bajaEsc(b.id)+'</div></td>'+
+      '<td class="mono">'+bajaEsc(b.lote)+'</td>'+
+      '<td class="num">'+bajaEsc(cant)+'</td>'+
+      '<td class="num mono">'+bajaMoney(b.valor)+'</td>'+
+      '<td>'+bajaEsc(BAJA_MOTIVOS[b.motivo]||b.motivo)+'</td>'+
+      '<td style="font-size:12px">'+det.join('<br>')+'</td>'+
+      '<td>'+bajaEsc(b.usuario)+'</td>'+
+      '<td><span class="status-pill '+(activa?'status-ok':'status-neutral')+'">'+(activa?'activa':'revertida')+'</span></td>'+
+      '<td class="actions-col">'+acc+'</td></tr>';
+  });
+  tb.innerHTML=html;
+}
+
+function bajaPorId(id){ for(var i=0;i<bajas.length;i++){ if(String(bajas[i].id)===String(id)) return bajas[i]; } return null; }
+
+function bajaActualizarServidor(payload, onOk){
+  apiPostViaJSONP(payload, function(err,res){
+    if(err){ alert('Sin respuesta del servidor. Presiona Actualizar para ver si el cambio se guardó.'); return; }
+    if(!res || !res.ok){ alert('No se guardó: '+((res&&(res.mensaje||res.auth_reason||res.error))||'error desconocido')); return; }
+    onOk(res);
+    if(res.aviso) alert('Atención: '+res.aviso);
+  });
+}
+
+function bajaCapturarFolio(id){
+  var b=bajaPorId(id); if(!b) return;
+  var folio=prompt('Folio de la constancia de destrucción para la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'):', b.folio_constancia_destruccion||'');
+  if(folio===null) return;
+  folio=folio.trim();
+  if(!folio){ alert('El folio no puede ir vacío.'); return; }
+  bajaActualizarServidor({ accion:'actualizar_baja', id:id, folio_constancia_destruccion:folio }, function(){
+    b.folio_constancia_destruccion=folio; renderBajas();
+  });
+}
+
+function bajaMarcarNC(id){
+  var b=bajaPorId(id); if(!b) return;
+  if(!confirm('¿Marcar como APLICADA la nota de crédito de '+bajaMoney(b.monto_nota_credito)+' (baja #'+id+', '+b.medicamento+')?')) return;
+  bajaActualizarServidor({ accion:'actualizar_baja', id:id, estado_nc:'aplicada' }, function(){
+    b.estado_nc='aplicada'; renderBajas();
+  });
+}
+
+function bajaRevertir(id){
+  if(perfilActual!=='admin'){ alert('Solo el administrador puede revertir bajas.'); return; }
+  var b=bajaPorId(id); if(!b) return;
+  var efecto=b.motivo==='ajuste_conteo'&&Number(b.cantidad)>0?'se RESTARÁN '+b.cantidad:'REGRESARÁN '+Math.abs(Number(b.cantidad));
+  var razon=prompt('Revertir la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'): '+efecto+' pza(s) al lote y la baja quedará como "revertida".\n\nMotivo de la reversión (opcional):','');
+  if(razon===null) return;
+  bajaActualizarServidor({ accion:'revertir_baja', id:id, motivo_reversion:razon }, function(res){
+    b.estado='revertida';
+    for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(b.lote_id)){ lotes[i].existencias=res.nuevaExistencia; break; } }
+    bajaRefrescarVistas();
+  });
+}
+
+function exportarBajasCSV(){
+  var src=window._bajasData||bajasFiltradas();
+  if(!src.length){ alert('No hay bajas para exportar'); return; }
+  var q=function(s){ return '"'+String(s===null||s===undefined?'':s).replace(/"/g,'""')+'"'; };
+  var lines=['ID,Fecha,Sucursal,Usuario,Medicamento,Lote,Cantidad,Costo unitario,Valor,Motivo,Merma,Monto nota credito,Estado NC,Folio constancia destruccion,Estado,Notas'];
+  src.forEach(function(b){
+    lines.push([q(b.id),q(b.fecha),q(b.sucursal),q(b.usuario),q(b.medicamento),q(b.lote),b.cantidad,b.costo_unitario,b.valor,q(BAJA_MOTIVOS[b.motivo]||b.motivo),bajaEsMerma(b)?'Si':'No',b.motivo==='devolucion_proveedor'?b.monto_nota_credito:'',q(b.estado_nc),q(b.folio_constancia_destruccion),q(b.estado),q(b.notas)].join(','));
+  });
+  var blob=new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='Solmedix_Bajas_Inventario_'+fechaHoy()+'.csv';
+  a.click();
+}
 
 // ── Resurtir — sugerencia de proveedor por historial de compras ──────────
 function abrirResurtir(medId, medNombre) {
@@ -7465,9 +7839,21 @@ function calcularUtilidad() {
   var totalGNF     = gnfFiltrados.reduce(function(s,g){return s+Number(g.monto);},0);
   var totalDeuda   = gnfDeuda.reduce(function(s,g){return s+Number(g.monto);},0);
 
+  // 4b. Mermas (bajas activas del periodo: caducidad + daño + faltantes de conteo).
+  //     Separadas del costo de ventas. Devoluciones a proveedor NO son merma.
+  var bajasPeriodo = bajas.filter(function(b){
+    return (b.estado||'activa')==='activa' && inRange(String(b.fecha||'').slice(0,10)) && (!suc || (b.sucursal||'MTY')===suc);
+  });
+  var totalMermas = bajasPeriodo.filter(bajaEsMerma).reduce(function(s,b){return s+(Number(b.valor)||0);},0);
+  var totalSobrantes = bajasPeriodo.filter(function(b){ return b.motivo==='ajuste_conteo' && Number(b.cantidad)>0; }).reduce(function(s,b){return s+(Number(b.valor)||0);},0);
+  var ncPendientes = bajas.filter(function(b){
+    return (b.estado||'activa')==='activa' && b.motivo==='devolucion_proveedor' && b.estado_nc==='pendiente' && (!suc || (b.sucursal||'MTY')===suc);
+  });
+  var totalNCPend = ncPendientes.reduce(function(s,b){return s+(Number(b.monto_nota_credito)||0);},0);
+
   // 5. Utilidad bruta, operativa y flujo tras deuda
   var utilBruta = totalVentas - costoVentas;
-  var utilNeta  = utilBruta - totalGFneto - totalGNF;
+  var utilNeta  = utilBruta - totalMermas - totalGFneto - totalGNF;
   var flujoTrasDeuda = utilNeta - totalDeuda;
   var margen    = totalVentas>0 ? (utilNeta/totalVentas*100) : 0;
 
@@ -7494,11 +7880,16 @@ function calcularUtilidad() {
     wfRow('Ventas brutas',          totalVentas,      'income') +
     wfRow('Costo de ventas',        costoVentas,      'expense') +
     wfRow('Utilidad bruta',         utilBruta,        'subtotal') +
+    wfRow('Mermas (caducidad, daño, faltantes)', totalMermas, 'expense') +
     wfRow('Gastos fiscales netos',  totalGFneto,      'expense') +
     wfRow('Gastos no fiscales',     totalGNF,         'expense') +
     wfRow('Utilidad operativa',     utilNeta,         'subtotal') +
     wfRow('Servicio de deuda',      totalDeuda,       'expense') +
-    wfRow('Resultado final',        flujoTrasDeuda,   'final');
+    wfRow('Resultado final',        flujoTrasDeuda,   'final') +
+    '<div style="font-size:12px;color:var(--text-3);margin-top:10px;line-height:1.6">'+
+      'Notas de crédito pendientes: <strong style="color:var(--text)">'+fmt(totalNCPend)+'</strong> ('+ncPendientes.length+' devolución(es) a proveedor sin aplicar, a la fecha; no se restan como merma).'+
+      (totalSobrantes>0 ? '<br>Sobrantes por conteo físico en el periodo (ajuste a favor, informativo): '+fmt(totalSobrantes)+'.' : '')+
+    '</div>';
 
   // Top 5 GF
   var provGF={};
@@ -7520,7 +7911,7 @@ function calcularUtilidad() {
 
   document.getElementById('ut-empty').style.display  = 'none';
   document.getElementById('ut-result').style.display = 'block';
-  window._utData = { desde,hasta,suc,totalVentas,costoVentas,utilBruta,totalGFneto,totalGNF,utilNeta,margen,totalDeuda,flujoTrasDeuda };
+  window._utData = { desde,hasta,suc,totalVentas,costoVentas,utilBruta,totalGFneto,totalGNF,utilNeta,margen,totalDeuda,flujoTrasDeuda,totalMermas,totalNCPend,ncPendientesN:ncPendientes.length };
 }
 
 function exportarUtilidadPDF(){
@@ -7535,11 +7926,13 @@ function exportarUtilidadPDF(){
   w.document.write('<div class="row"><span>(+) Ventas brutas</span><span>'+fmt(d.totalVentas)+'</span></div>');
   w.document.write('<div class="row"><span>(-) Costo de ventas</span><span>-'+fmt(d.costoVentas)+'</span></div>');
   w.document.write('<div class="row total"><span>= Utilidad bruta</span><span>'+sign(d.utilBruta)+fmt(d.utilBruta)+'</span></div>');
+  w.document.write('<div class="row"><span>(-) Mermas (caducidad, daño, faltantes de conteo)</span><span>-'+fmt(d.totalMermas||0)+'</span></div>');
   w.document.write('<div class="row"><span>(-) Gastos fiscales (neto s/IVA)</span><span>-'+fmt(d.totalGFneto)+'</span></div>');
   w.document.write('<div class="row"><span>(-) Gastos no fiscales</span><span>-'+fmt(d.totalGNF)+'</span></div>');
   w.document.write('<div class="row total"><span>= UTILIDAD OPERATIVA</span><span>'+sign(d.utilNeta)+fmt(d.utilNeta)+' ('+d.margen.toFixed(1)+'%)</span></div>');
   w.document.write('<div class="row"><span>(-) Servicio de deuda</span><span>-'+fmt(d.totalDeuda||0)+'</span></div>');
   w.document.write('<div class="row final"><span>= RESULTADO FINAL</span><span>'+sign(d.flujoTrasDeuda||0)+fmt(d.flujoTrasDeuda||0)+'</span></div>');
+  w.document.write('<p style="font-size:10px;color:#555;margin-top:12px">Notas de crédito pendientes (devoluciones a proveedor, no incluidas en mermas): '+fmt(d.totalNCPend||0)+' ('+(d.ncPendientesN||0)+')</p>');
   w.document.write('</body></html>'); w.document.close(); setTimeout(function(){w.print();},600);
 }
 
@@ -8249,14 +8642,17 @@ function inventarioTab(t) {
   document.getElementById('si-lotes').style.display   = t==='lotes'   ? 'block' : 'none';
   document.getElementById('si-reporte').style.display = t==='reporte' ? 'block' : 'none';
   document.getElementById('si-carga').style.display   = t==='carga'   ? 'block' : 'none';
+  document.getElementById('si-bajas').style.display   = t==='bajas'   ? 'block' : 'none';
   document.getElementById('it-lotes').className   = 'nav-tab'+(t==='lotes'  ?' on':'');
   document.getElementById('it-reporte').className = 'nav-tab'+(t==='reporte'?' on':'');
   document.getElementById('it-carga').className   = 'nav-tab'+(t==='carga'  ?' on':'');
-  ['it-lotes','it-reporte','it-carga'].forEach(function(id){
+  document.getElementById('it-bajas').className   = 'nav-tab'+(t==='bajas'  ?' on':'');
+  ['it-lotes','it-reporte','it-carga','it-bajas'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.style.borderRadius='var(--radius-sm)';
   });
   if(t==='lotes')   renderLotesAdmin();
   if(t==='reporte') renderInventario();
+  if(t==='bajas')   renderBajas();
   if(t==='carga') {
     // Ajustar selector de sucursal según perfil
     var selSuc = document.getElementById('xlsx-suc');
