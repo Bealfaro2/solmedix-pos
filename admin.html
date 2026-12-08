@@ -1025,7 +1025,8 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
       </div>
 
       <!-- Contenido real -->
-      <div id="fis-content-view">
+      <div id="fis-content-view" style="display:none">
+        <p><a href="venta-status/panel-cotejo.html">Consultar cotejo de comprobantes ficticios</a></p>
 
         <!-- Header bar período + sucursal -->
         <div class="fiscal-header-bar module-toolbar">
@@ -1379,6 +1380,8 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
         </div>
         <!-- ── REPORTE CONTADOR ── -->
         <div class="fis-section" id="fis-sub-reporte">
+          <p id="fis-carga-reporte" role="status">Cargando la declaración…</p>
+          <div id="fis-detalle-reporte" hidden>
           <div class="fis-sec-header">
             <h3>Reporte para contador</h3>
             <span id="fis-rpt-periodo" class="fsh-sub"></span>
@@ -1532,7 +1535,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
                   style="width:110px;text-align:right;font-family:var(--mono);font-size:13px"
                   placeholder="0.00"/>
                 <span id="dec-remanente-hint" style="font-size:10px;width:100%;text-align:right;color:var(--text-3)">
-                  Saldo original: $247,947 — última actualización cargada
+                  Se usa el historial de la selección. El saldo inicial de empresa sólo aplica a TODAS.
                 </span>
               </div>
             </div>
@@ -1545,10 +1548,11 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 8px;border-bottom:1px solid var(--fis-border);padding-bottom:4px">Número de operación SAT</div>
             <div class="fis-sum-row" style="align-items:center">
               <span>N° de operación declaración</span>
-              <input type="text" id="dec-num-op" maxlength="20"
+              <input type="text" id="dec-num-op" maxlength="20" aria-describedby="dec-folio-cotejo"
                 style="width:160px;text-align:right;font-family:var(--mono);font-size:12px"
                 placeholder="262980117765"/>
             </div>
+            <p id="dec-folio-cotejo" hidden>Cotejar con el acuse original. El folio se guardó como número y pudo perder ceros iniciales.</p>
 
             <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
               <button class="fis-btn fb-sm" onclick="FIS.limpiarDeclaracion()">Limpiar</button>
@@ -1596,6 +1600,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
           <span id="calc-prov-ant" style="display:none"></span>
           <span id="calc-isr-label" style="display:none"></span>
           <span id="calc-isr-resultado" style="display:none"></span>
+          </div>
         </div>
 
       </div><!-- /fis-content-view -->
@@ -1693,6 +1698,9 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
                 <textarea id="sof-mensaje" rows="3" placeholder="Escribe tu mensaje para el cliente..."></textarea>
               </div>
               <div class="sof-campos" id="sof-campos-pago">
+                <input type="text" id="sof-pago-pedido" placeholder="ID del pedido cuyo pago completo confirmas" oninput="sofLimpiarEstadoPago()"/>
+                <button type="button" class="btn" id="sof-pago-consultar" onclick="sofConsultarEstadoPago()">Consultar estado del pago</button>
+                <p id="sof-pago-estado" role="status" aria-live="polite"></p>
                 <input type="text" id="sof-entrega" placeholder="Detalle de entrega (opcional, ej: Listo mañana antes de la 1pm)"/>
               </div>
               <div class="sof-campos" id="sof-campos-disp">
@@ -1763,7 +1771,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
     <div class="overlay" id="modal-sof-guia-overlay" onclick="if(event.target===this)sofCerrarModalGuia()" style="background:rgba(0,0,0,.15);justify-content:flex-end;align-items:flex-start;padding:20px">
       <div class="modal" style="max-width:360px;box-shadow:0 10px 40px rgba(0,0,0,.5);margin-top:60px">
         <h2>Generar guía de envío</h2>
-        <div class="fr"><label>Medicamento *</label><input type="text" id="sof-guia-medicamento" placeholder="Nombre exacto del catálogo"/></div>
+        <div class="fr"><label>Medicamento *</label><select id="sof-guia-medicamento" autocomplete="off"><option value="">Elige del catálogo…</option></select></div>
         <div class="fr"><label>Calle y número *</label><input type="text" id="sof-guia-calle" placeholder="Insurgentes Sur 1234"/></div>
         <div class="fr"><label>Código Postal *</label><input type="text" id="sof-guia-cp" placeholder="06600"/></div>
         <div class="fr"><label>Estado *</label><input type="text" id="sof-guia-estado" placeholder="Ciudad de Mexico"/></div>
@@ -2057,6 +2065,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
       <div class="module-segments inventory-segments">
         <button class="nav-tab on" id="it-lotes" onclick="inventarioTab('lotes')">Por lote</button>
         <button class="nav-tab" id="it-reporte" onclick="inventarioTab('reporte')">Reporte</button>
+        <button class="nav-tab" id="it-bajas" onclick="inventarioTab('bajas')">Bajas</button>
         <button class="nav-tab" id="it-carga" onclick="inventarioTab('carga')">Carga Excel</button>
         <button class="nav-tab" id="it-bajas" onclick="inventarioTab('bajas')">Bajas</button>
       </div>
@@ -2124,7 +2133,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:8px;flex-wrap:wrap">
             <div class="ptitle" style="margin:0">Bajas de inventario</div>
             <div style="display:flex;gap:6px">
-              <button class="btn btns" onclick="actualizarDatos()">Actualizar</button>
+              <button class="btn btns" onclick="cargarHistorialBajas()">Actualizar</button>
               <button class="btn btns btno" onclick="exportarBajasCSV()">Exportar CSV</button>
             </div>
           </div>
@@ -3041,6 +3050,45 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
 </div>
 
 <!-- MODAL EDITAR LOTE -->
+<div class="overlay" id="modal-baja-overlay" onclick="if(event.target===this)cerrarModalBaja()">
+  <div class="modal" style="max-width:460px">
+    <h2 style="margin-bottom:4px">Baja de inventario</h2>
+    <p style="font-size:12px;color:var(--text-3);margin-bottom:14px">Salida de piezas que no es venta. Queda registrada con motivo, usuario y valor.</p>
+    <div id="baja-med-nombre" style="font-size:14px;color:var(--text);font-weight:600"></div>
+    <div id="baja-lote-info" style="font-size:12px;color:var(--text-2);margin-bottom:14px;font-family:var(--mono)"></div>
+    <input type="hidden" id="baja-lote-id"/>
+    <div class="fr"><label>Motivo *</label>
+      <select id="baja-motivo" onchange="bajaCambioMotivo()">
+        <option value="">Selecciona un motivo</option>
+        <option value="caducidad">Caducidad</option>
+        <option value="devolucion_proveedor">Devolución a proveedor</option>
+        <option value="dano">Daño o deterioro</option>
+        <option value="ajuste_conteo">Ajuste por conteo físico</option>
+      </select>
+    </div>
+    <div class="fr"><label id="baja-cant-label">Cantidad (piezas) *</label>
+      <input type="number" id="baja-cantidad" step="1" oninput="bajaRecalcular()"/>
+      <div id="baja-cant-hint" style="font-size:11px;color:var(--text-3);margin-top:4px;display:none">Positivo = sobrante (entran piezas) · Negativo = faltante (salen piezas).</div>
+    </div>
+    <div class="fr" id="baja-row-folio" style="display:none"><label>Folio de constancia de destrucción (opcional)</label>
+      <input type="text" id="baja-folio" placeholder="Puedes capturarlo después desde el historial"/>
+    </div>
+    <div class="fr" id="baja-row-nc" style="display:none"><label>Monto de la nota de crédito ($)</label>
+      <input type="number" id="baja-monto-nc" min="0" step="0.01"/>
+      <div style="font-size:11px;color:var(--text-3);margin-top:4px">Por defecto: cantidad × costo unitario. Queda como <strong>pendiente</strong> hasta marcarla aplicada en el historial.</div>
+    </div>
+    <div class="fr"><label id="baja-notas-label">Notas</label>
+      <textarea id="baja-notas" rows="2" style="width:100%;resize:vertical"></textarea>
+    </div>
+    <div id="baja-resumen" style="background:rgba(24,95,165,.08);border:1px solid rgba(24,95,165,.25);border-radius:var(--radius-sm);padding:10px 12px;font-size:12px;color:var(--text-2);line-height:1.6"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn" onclick="cerrarModalBaja()">Cancelar</button>
+      <button class="btn btnp" id="btn-confirmar-baja" onclick="confirmarBaja()">Registrar baja</button>
+    </div>
+    <div id="baja-alrt" style="display:none;margin-top:8px"></div>
+  </div>
+</div>
+
 <div class="overlay" id="modal-lote-overlay" onclick="cerrarModalLote(event)">
   <div class="modal">
     <h2>Editar existencias</h2>
@@ -3255,17 +3303,20 @@ function fechaLocal(dateObj) {
   return dateObj.toLocaleDateString('en-CA', { timeZone: 'America/Monterrey' });
 }
 var API_URL = 'https://script.google.com/macros/s/AKfycbwIArZhtzInrluG0X6jsZiyz6CIWUBDKj2OhHYePY0rmSg0AJ6AmXuXW5WRcqf4kSeK/exec';
-
-
-// ── Fase C: sesión de aplicación en modo sombra ───────────────
 var authToken = '';
 var authExpira = 0;
+var generacionSesionAdmin = 0;
 function authGuardarSesion(res) {
+  generacionSesionAdmin++;
   authToken = (res && res.token) || '';
   authExpira = Number((res && res.expira) || 0);
   if (!authToken) console.warn('[AUTH SHADOW] El backend no devolvió token; la operación continúa porque aún no hay enforcement.');
 }
-function authLimpiarSesion() { authToken=''; authExpira=0; }
+function authLimpiarSesion() {
+  generacionSesionAdmin++;
+  authToken='';
+  authExpira=0;
+}
 function authData(data, cliente) {
   var d = {};
   Object.keys(data || {}).forEach(function(k){ d[k]=data[k]; });
@@ -3285,13 +3336,10 @@ var PWD_HASH = btoa('Suzuki18&');
 var ventas=[], clientes=[], medicamentos=[], lotes=[], compras=[], caja=[];
 var gastosFiscales=[], gastosNF=[];
 var pagosCompras=[];
-var bajas=[];
 var gfPendientes=[];
 var perfilActual=''; // 'admin', 'mty', 'slp'
 var configSistema={};
 var ventaABorrar=null;
-
-/* LOGIN */
 function login() {
   var perfil = document.getElementById('login-perfil').value;
   var pwd = document.getElementById('pwd').value;
@@ -3308,9 +3356,9 @@ function login() {
     }
     authGuardarSesion(res);
     loginExitoso(perfil);
+    cargarCredencialPanelSofia();
   });
 }
-
 function loginExitoso(perfil) {
   perfilActual = perfil;
   document.getElementById('pantalla-login').style.display='none';
@@ -3332,14 +3380,12 @@ function loginExitoso(perfil) {
   }
   cargarTodo();
 }
-
 function mostrarErrLogin(msg) {
   var err = document.getElementById('login-err');
   err.textContent = msg;
   err.style.display='block';
   setTimeout(function(){ err.style.display='none'; }, 3000);
 }
-
 function aplicarPermisos() {
   // Admin: ver todo
   // MTY: ver solo MTY, puede borrar
@@ -3348,7 +3394,6 @@ function aplicarPermisos() {
   // Hide/show tabs based on perfil
   // SLP no tiene acceso a ventas de otra sucursal (filtrado en render)
 }
-
 function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
   var total=7, listo=0;
@@ -3366,8 +3411,8 @@ function actualizarDatos() {
     listo=total; done();
   });
 }
-
 function cerrarSesion() {
+  revisionHistorialBajas++; bajas=[]; renderBajas();
   perfilActual='';
   authLimpiarSesion();
   if(typeof FiscalModule !== 'undefined') FiscalModule.onLogout();
@@ -3376,8 +3421,6 @@ function cerrarSesion() {
   document.getElementById('pwd').value='';
   document.getElementById('login-perfil').value='';
 }
-
-/* JSONP */
 function jsonp(url, callback) {
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
   window[cbName] = function(data) {
@@ -3393,11 +3436,9 @@ function jsonp(url, callback) {
   script.src = url + (url.indexOf('?')>=0?'&':'?') + 'callback='+cbName;
   document.head.appendChild(script);
 }
-
 function apiGet(accion, callback) {
   jsonp(API_URL+'?accion='+accion+'&t='+Date.now(), callback);
 }
-
 function apiPost(data, callback) {
   fetch(API_URL, {
     method: 'POST',
@@ -3413,29 +3454,22 @@ function apiPost(data, callback) {
   .then(function(res) { callback(null, res); })
   .catch(function(err) { callback(err); });
 }
-
-// Escrituras críticas de inventario via JSONP (evita fallo silencioso por redirect 302 de Apps Script)
 function sofEsc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
-
 var sofClienteActual = null;
 var sofUltimaLista = [];
 var sofAutoRefreshIniciado = false;
-
 function sofUltimoVistoKey(numero) { return 'sof_visto_' + numero; }
-
 function sofEsNoVisto(c) {
   var marca = c.fecha + '|' + c.hora;
   var visto = localStorage.getItem(sofUltimoVistoKey(c.numero));
   return visto !== marca;
 }
-
 function sofMarcarVisto(c) {
   if (!c) return;
   localStorage.setItem(sofUltimoVistoKey(c.numero), c.fecha + '|' + c.hora);
 }
-
 function cargarConversacionesSofia() {
   var cont = document.getElementById('sof-lista');
   if (!sofUltimaLista.length) cont.innerHTML = '<div class="es">Cargando conversaciones...</div>';
@@ -3450,7 +3484,6 @@ function cargarConversacionesSofia() {
     sofRenderLista();
   });
 }
-
 function sofRenderLista() {
   var cont = document.getElementById('sof-lista');
   var filtro = (document.getElementById('sof-buscar').value || '').toLowerCase().trim();
@@ -3476,14 +3509,11 @@ function sofRenderLista() {
     '</div>';
   }).join('');
 }
-
 function sofFiltrar() { sofRenderLista(); }
-
 function sofMarcarTodosLeidos() {
   sofUltimaLista.forEach(function(c){ sofMarcarVisto(c); });
   sofRenderLista();
 }
-
 function sofAbrirModalNuevo() {
   document.getElementById('sof-modal-titulo').textContent = 'Nuevo chat';
   document.getElementById('sof-nuevo-numero').value = '';
@@ -3493,14 +3523,11 @@ function sofAbrirModalNuevo() {
   document.getElementById('sof-nuevo-alrt').style.display = 'none';
   document.getElementById('modal-sof-nuevo-overlay').classList.add('show');
 }
-
-// Paquete estándar (el mismo que usa el servidor si no se manda nada): largo 25 × ancho 20 × alto 15 cm, 1 kg
 var SOF_PAQUETE_ESTANDAR = { largo: 25, ancho: 20, alto: 15, peso: 1 };
-
 function sofAbrirModalGuia() {
   if (!sofClienteActual) return;
   var est = sofClienteActual.direccionEstructurada;
-  document.getElementById('sof-guia-medicamento').value = '';
+  sofLlenarMedicamentosGuia();
   document.getElementById('sof-guia-calle').value = est ? est.calle : (sofClienteActual.direccion || '');
   document.getElementById('sof-guia-cp').value = est ? est.cp : '';
   document.getElementById('sof-guia-estado').value = est ? est.estado : '';
@@ -3514,11 +3541,30 @@ document.getElementById('sof-guia-alto').value = SOF_PAQUETE_ESTANDAR.alto;
 document.getElementById('sof-guia-peso').value = SOF_PAQUETE_ESTANDAR.peso;
   document.getElementById('modal-sof-guia-overlay').classList.add('show');
 }
-
+// La guía exige el nombre exacto del catálogo y su Clave SAT (carta porte).
+function sofClaveSatMed(m) { return String((m && (m.clave_sat || m['Clave SAT'])) || '').trim(); }
+function sofLlenarMedicamentosGuia() {
+  var sel = document.getElementById('sof-guia-medicamento');
+  while (sel.options.length) sel.remove(0);
+  sel.add(new Option('Elige del catálogo…', ''));
+  var conClave = [], sinClave = [];
+  (medicamentos || []).forEach(function(m) {
+    var nombre = String((m && m.nombre) || '').trim();
+    if (nombre) (sofClaveSatMed(m) ? conClave : sinClave).push(nombre);
+  });
+  var orden = function(a, b) { return a.localeCompare(b, 'es'); };
+  conClave.sort(orden).forEach(function(n) { sel.add(new Option(n, n)); });
+  if (sinClave.length) {
+    var grupo = document.createElement('optgroup');
+    grupo.label = 'Sin Clave SAT (regístrala en el catálogo antes de enviar)';
+    sinClave.sort(orden).forEach(function(n) { grupo.appendChild(new Option(n + ' — sin Clave SAT', n)); });
+    sel.appendChild(grupo);
+  }
+  sel.value = '';
+}
 function sofCerrarModalGuia() {
   document.getElementById('modal-sof-guia-overlay').classList.remove('show');
 }
-
 function sofEnviarGuia() {
   if (!sofClienteActual) return;
   var medicamento = document.getElementById('sof-guia-medicamento').value.trim();
@@ -3532,7 +3578,13 @@ var alrt = document.getElementById('sof-guia-alrt');
 
   if (!medicamento || !calle || !cp || !estado || !municipio || !colonia) {
     alrt.style.display = 'block'; alrt.style.color = '#fca5a5';
-    alrt.textContent = 'Todos los campos son obligatorios.';
+    alrt.textContent = 'Completa los campos marcados con *. Entre Calles es opcional.';
+    return;
+  }
+  var medCatalogo = (medicamentos || []).filter(function(m) { return String((m && m.nombre) || '').trim() === medicamento; })[0];
+  if (!medCatalogo || !sofClaveSatMed(medCatalogo)) {
+    alrt.style.display = 'block'; alrt.style.color = '#fca5a5';
+    alrt.textContent = 'El medicamento "' + medicamento + '" no tiene Clave SAT en el catálogo. Regístrala en Medicamentos antes de generar la guía.';
     return;
   }
 
@@ -3572,17 +3624,23 @@ alto: medidas.alto,
 peso: medidas.peso
   }, function(err, res) {
     btn.disabled = false;
-    if (err || !res || !res.ok) {
+    if (res && res.codigo === 'SOFIA_GUIA_RECHAZADA') {
       alrt.style.color = '#fca5a5';
-      alrt.textContent = 'Error: ' + ((res && res.error) || err);
+      alrt.textContent = res.mensaje_sofia || res.error || 'Sofía rechazó la guía.';
+      return;
+    }
+    if (err || (res && res.pendiente) || !res || !res.ok || !res.rastreo) {
+      alrt.style.color = (err || (res && res.pendiente)) ? '#fbbf24' : '#fca5a5';
+      alrt.textContent = (err || (res && res.pendiente))
+        ? 'Resultado de la guía sin confirmar. Revisa Sofía y Skydropx antes de repetir; no se reenviará automáticamente.' + (res && res.mensaje_sofia ? ' — Sofía dice: ' + res.mensaje_sofia : '')
+        : 'Error: ' + ((res && (res.mensaje_sofia || res.error)) || 'Sofía no confirmó la guía.');
       return;
     }
     alrt.style.color = '#86efac';
-    alrt.textContent = 'Guía generada correctamente';
+    alrt.textContent = 'Guía generada correctamente. Rastreo: ' + res.rastreo;
     setTimeout(function() { sofCerrarModalGuia(); sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre); }, 1200);
   });
 }
-
 function sofEnviarDatosPago() {
   if (!sofClienteActual) return;
   var mensaje = 'Puedes pagar de dos formas:\n\n' +
@@ -3597,7 +3655,6 @@ function sofEnviarDatosPago() {
     sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre);
   });
 }
-
 function sofEnviarUbicacion() {
   if (!sofClienteActual) return;
   var mensaje = '📍 Estamos en Paseo de los Leones 1629, Las Cumbres 1er sector, Monterrey, Nuevo León.\nAquí está la ubicación en Google Maps: https://maps.app.goo.gl/CEg1BnYUYcdcJrj27';
@@ -3609,7 +3666,6 @@ function sofEnviarUbicacion() {
     sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre);
   });
 }
-
 function sofReactivarChat() {
   if (!sofClienteActual) return;
   var nombre = sofClienteActual.nombre || sofClienteActual.numero;
@@ -3628,12 +3684,10 @@ function sofReactivarChat() {
     alert('Plantilla enviada. Si el cliente responde, la conversación se reabre normal.');
   });
 }
-
 function sofCerrarModalNuevo() {
   document.getElementById('modal-sof-nuevo-overlay').classList.remove('show');
   document.getElementById('sof-nuevo-numero').disabled = false;
 }
-
 function sofEnviarNuevoChat() {
   var numero = document.getElementById('sof-nuevo-numero').value.trim();
   var nombre = document.getElementById('sof-nuevo-nombre').value.trim();
@@ -3675,7 +3729,6 @@ function sofEnviarNuevoChat() {
     setTimeout(function() { sofCerrarModalNuevo(); cargarConversacionesSofia(); }, 900);
   });
 }
-
 function sofIniciarAutoRefresh() {
   if (sofAutoRefreshIniciado) return;
   sofAutoRefreshIniciado = true;
@@ -3691,9 +3744,7 @@ function sofIniciarAutoRefresh() {
     cargarConversacionesSofia();
   }, 180000);
 }
-
 var sofSseConexion = null;
-
 function sofConectarSSE() {
   var url = RAILWAY_URL + '/panel/eventos?secret=' + encodeURIComponent(PANEL_SECRET) + '&perfil=' + encodeURIComponent(perfilActual);
   sofSseConexion = new EventSource(url);
@@ -3724,7 +3775,6 @@ function sofConectarSSE() {
     sofActualizarEstadoSSE(false);
   };
 }
-
 function sofActualizarPresencia(numero, viendo) {
   if (!sofClienteActual || sofClienteActual.numero !== numero) return;
   var otros = (viendo || []).filter(function(p){ return p !== perfilActual; });
@@ -3738,7 +3788,6 @@ function sofActualizarPresencia(numero, viendo) {
     el.style.display = 'none';
   }
 }
-
 function sofAvisarViendoChat(numero) {
   if (!perfilActual) return;
   fetch(RAILWAY_URL + '/panel/viendo', {
@@ -3747,7 +3796,6 @@ function sofAvisarViendoChat(numero) {
     body: JSON.stringify({ numero: numero, perfil: perfilActual })
   }).catch(function(){});
 }
-
 function sofActualizarEstadoSSE(conectado) {
   var dot = document.getElementById('sof-sse-dot');
   var texto = document.getElementById('sof-sse-texto');
@@ -3755,7 +3803,6 @@ function sofActualizarEstadoSSE(conectado) {
   dot.style.background = conectado ? '#22c55e' : '#9ca3af';
   texto.textContent = conectado ? 'En vivo' : 'Reconectando...';
 }
-
 function sofReconectarSSE() {
   if (sofSseConexion) { try { sofSseConexion.close(); } catch(e) {} }
   sofConectarSSE();
@@ -3767,7 +3814,6 @@ document.addEventListener('visibilitychange', function() {
 window.addEventListener('online', function() {
   if (sofAutoRefreshIniciado) sofReconectarSSE();
 });
-
 function sofFechaEtiqueta(fechaStr) {
   var partes = (fechaStr || '').split('/');
   if (partes.length !== 3) return fechaStr || '';
@@ -3783,12 +3829,8 @@ function sofFechaEtiqueta(fechaStr) {
   if (diffDias > 1 && diffDias < 7) return diasSemana[fecha.getDay()];
   return fechaStr;
 }
-
 var sofHiloLength = 0;
 var sofUltimaFecha = null;
-
-/* ── SOF-ESTATUS-INICIO · Hover de entrega: enviado / entregado / leído / no entregado ── */
-// Filas de conversaciones_sofia que NO son mensajes enviados al cliente: notas internas y la anulación de un pago
 var SOF_MARCADORES_INTERNOS = { '[NOTA PARA SOFÍA]': '📝 Nota para Sofía · el cliente no la ve', '[PAGO ANULADO POR ADMINISTRACIÓN]': '↩️ Pago anulado: el aviso de pago verificado se envió por error · el cliente no lo ve' };
 function sofEtiquetaInterna(m) { return SOF_MARCADORES_INTERNOS[String((m && m.mensaje_cliente) || '').trim()] || ''; }
 var sofHiloDatos = [];          // filas del hilo abierto (para emparejar cada mensaje con sus eventos de entrega)
@@ -3796,8 +3838,6 @@ var sofEstatusEventos = [];     // eventos de entrega del chat abierto, tal como
 var sofEstatusMapa = {};        // índice del hilo → eventos de ese mensaje
 var sofEstatusNumero = '';
 var sofEstatusTimer = null;
-
-// ── Funciones del admin: se prueban aquí con datos reales y luego se pegan tal cual en admin.html ──
 function sofParseTs(fecha, hora) {
   var f = String(fecha || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   var h = String(hora || '').replace(/[\u00a0\u202f]/g, ' ').trim().toLowerCase().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/);
@@ -3805,11 +3845,6 @@ function sofParseTs(fecha, hora) {
   var hh = (+h[1]) % 12 + (h[4] === 'p' ? 12 : 0);
   return Date.UTC(+f[3], +f[2] - 1, +f[1], hh, +h[2], +(h[3] || 0)) + 6 * 3600000;   // Monterrey = UTC−6, sin horario de verano
 }
-// Empareja cada mensaje enviado (fila del hilo con respuesta) con los eventos de entrega de Gupshup.
-// La hoja de conversaciones no guarda el id del mensaje, así que se usa el tiempo: los eventos de un mensaje llegan unos 3 s
-// DESPUÉS de que se registró la fila y todos comparten el mismo id. Si Sofía manda dos mensajes seguidos (el cliente escribió dos
-// veces), un emparejamiento «el más cercano» los confunde; por eso se hace un emparejamiento global EN ORDEN (los mensajes y sus ids
-// salen en la misma secuencia) que maximiza los mensajes emparejados y minimiza la espera total. Devuelve { índiceDelHilo: eventos }.
 function sofEmparejarEstatus(hilo, eventos) {
   var M = [];
   (hilo || []).forEach(function (m, i) { var ts = sofParseTs(m.fecha, m.hora); if (m.respuesta_sofia && ts !== null && !sofEtiquetaInterna(m) /* las notas internas no se enviaron */) M.push({ i: i, ts: ts }); });
@@ -3846,9 +3881,7 @@ function sofEmparejarEstatus(hilo, eventos) {
   }
   return out;
 }
-
 function sofNum10(n) { return String(n || '').replace(/\D/g, '').slice(-10); }
-
 function sofCargarEstatus(numero) {
   if (!numero) return;
   fetch(RAILWAY_URL + '/panel/estatus?numero=' + encodeURIComponent(numero), { headers: { 'x-panel-secret': PANEL_SECRET } })
@@ -3862,12 +3895,10 @@ function sofCargarEstatus(numero) {
     })
     .catch(function () {});
 }
-
 function sofProgramarRecargaEstatus() {   // un mensaje genera 2-3 avisos seguidos: se espera un momento y se consulta una sola vez
   clearTimeout(sofEstatusTimer);
   sofEstatusTimer = setTimeout(function () { if (sofClienteActual) sofCargarEstatus(sofClienteActual.numero); }, 1200);
 }
-
 function sofResumenEstatus(evs) {         // hora más temprana de cada estado (la primera vez que ocurrió) y causa de la falla
   var r = { enviado: 0, entregado: 0, leido: 0, falla: '' };
   (evs || []).forEach(function (e) {
@@ -3878,15 +3909,12 @@ function sofResumenEstatus(evs) {         // hora más temprana de cada estado (
   });
   return r;
 }
-
 function sofFallo(evs) { var r = sofResumenEstatus(evs); return !!r.falla && !r.entregado && !r.leido; }   // si llegó a entregarse, la falla no cuenta
-
 function sofRecalcularEstatus() {
   sofEstatusMapa = sofEmparejarEstatus(sofHiloDatos, sofEstatusEventos);
   sofPintarFallidos();
   if (window.sofTipRefrescar) window.sofTipRefrescar();
 }
-
 function sofPintarFallidos() {            // los mensajes que NUNCA llegaron se marcan a la vista, sin pasar el mouse
   var burbujas = document.querySelectorAll('#sof-chat-body .sof-bub-sof[data-sofi]');
   for (var i = 0; i < burbujas.length; i++) {
@@ -3896,7 +3924,6 @@ function sofPintarFallidos() {            // los mensajes que NUNCA llegaron se 
     else if (!falla && marca) marca.parentNode.removeChild(marca);
   }
 }
-
 function sofCausaFalla(d) {
   d = String(d || '');
   if (/470|re-engagement|24 hours/i.test(d)) return 'Pasaron más de 24 h desde el último mensaje del cliente. Fuera de esa ventana WhatsApp solo deja enviar plantillas aprobadas. (código 470)';
@@ -3905,14 +3932,12 @@ function sofCausaFalla(d) {
   if (/132018/.test(d)) return 'La plantilla se rechazó por un texto con saltos de línea o espacios no permitidos. (código 132018)';
   return d.replace(/^code:\s*/i, 'Código ').slice(0, 140) || 'WhatsApp no entregó el mensaje.';
 }
-
 function sofFmtHora(ts) {
   var o = { timeZone: 'America/Monterrey' }, d = new Date(ts);
   var hora = d.toLocaleTimeString('es-MX', { timeZone: o.timeZone, hour: 'numeric', minute: '2-digit', hour12: true });
   var mismoDia = d.toLocaleDateString('es-MX', o) === new Date().toLocaleDateString('es-MX', o);
   return (mismoDia ? '' : d.toLocaleDateString('es-MX', { timeZone: o.timeZone, day: '2-digit', month: '2-digit' }) + ' ') + hora;
 }
-
 function sofTextoEstatus(idx) {
   if (!sofClienteActual || sofEstatusNumero !== sofClienteActual.numero) return '<span class="t-gris">Consultando el estado…</span>';
   var evs = sofEstatusMapa[idx];
@@ -3949,8 +3974,6 @@ function sofTextoEstatus(idx) {
   });
   window.sofTipRefrescar = function () { if (actual && tip && tip.style.display === 'block') tip.innerHTML = sofTextoEstatus(+actual.getAttribute('data-sofi')); };
 })();
-/* ── SOF-ESTATUS-FIN ── */
-
 function sofAbrirHilo(numero, nombre) {
   var esRefrescoMismoChat = sofClienteActual && sofClienteActual.numero === numero;
   var entradaDireccion = sofUltimaLista.filter(function(c){ return c.numero === numero; })[0];
@@ -4018,7 +4041,6 @@ function sofAbrirHilo(numero, nombre) {
     }
   });
 }
-
 function sofCambiarTipo() {
   var tipo = document.getElementById('sof-tipo').value;
   document.getElementById('sof-campos-instruccion').classList.toggle('on', tipo==='instruccion' || tipo==='nota_para_sofia');
@@ -4028,10 +4050,17 @@ function sofCambiarTipo() {
   document.getElementById('sof-campos-listo').classList.toggle('on', tipo==='producto_listo');
   document.getElementById('sof-campos-llegada').classList.toggle('on', tipo==='aviso_llegada');
 }
-
 var RAILWAY_URL = 'https://solmedix-sofia-agent-production.up.railway.app';
-var PANEL_SECRET = 'd9b321d854362b5bfe6bca18153f302c6d741ff39e12993e2722362b6c0d953e';
-
+var PANEL_SECRET = ''; // Se obtiene del servidor tras iniciar sesión (cargarCredencialPanelSofia)
+function cargarCredencialPanelSofia() {
+  if (perfilActual !== 'admin' && perfilActual !== 'mty') return;
+  var sesion = authToken;
+  apiGet('credencial_panel_sofia', function(err, d) {
+    if (sesion !== authToken) return;
+    if (!err && d && d.ok && d.secreto) { PANEL_SECRET = d.secreto; if (sofAutoRefreshIniciado) sofReconectarSSE(); }
+    else console.warn('[Sofía] No se pudo obtener la credencial del panel:', (d && (d.codigo || d.error)) || err);
+  });
+}
 function sofAdjuntarArchivo(input) {
   if (!sofClienteActual) { alert('Selecciona primero una conversación'); return; }
   var file = input.files[0];
@@ -4070,7 +4099,6 @@ function sofAdjuntarArchivo(input) {
   reader.readAsDataURL(file);
   input.value = '';
 }
-
 function sofAplicarNegritas() {
   var ta = document.getElementById('sof-mensaje');
   var inicio = ta.selectionStart;
@@ -4087,7 +4115,31 @@ function sofAplicarNegritas() {
     ta.setSelectionRange(inicio + 1, inicio + 1);
   }
 }
-
+function sofLimpiarEstadoPago() {
+  var btn=document.getElementById('sof-pago-consultar');
+  btn._consulta=(btn._consulta||0)+1;
+  btn.disabled=false;
+  document.getElementById('sof-pago-estado').textContent='';
+}
+function sofConsultarEstadoPago() {
+  var input=document.getElementById('sof-pago-pedido'),btn=document.getElementById('sof-pago-consultar');
+  if(btn.disabled) return;
+  sofLimpiarEstadoPago();
+  var id=input.value.trim(),status=document.getElementById('sof-pago-estado'),turno=btn._consulta;
+  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id)){status.textContent='Indica un ID de pedido válido.';return;}
+  btn.disabled=true;
+  status.textContent='Consultando el pago del pedido '+id+'...';
+  apiPostViaJSONP({accion:'consultar_estado_pago_pedido',pedido_id:id},function(err,res){
+    if(btn._consulta!==turno || input.value.trim()!==id) return;
+    btn.disabled=false;
+    var mensajes={CONFIRMED:'Pago completo confirmado para este pedido.',
+      UNVERIFIED:'No hay una confirmación de pago vigente verificada para este pedido.',
+      UNCERTAIN:'No se pudo confirmar el estado del pago. Requiere revisión; no reenvíes el comando.'};
+    var mensaje=!err && res && res.ok===true && res.pedido_id===id && Object.prototype.hasOwnProperty.call(mensajes,res.state)
+      ? mensajes[res.state] : 'No se puede consultar el estado del pago con el acceso actual.';
+    status.textContent='Pedido '+id+': '+mensaje;
+  });
+}
 function sofEnviarComando() {
   if (!sofClienteActual) { alert('Selecciona primero una conversación'); return; }
   var tipo = document.getElementById('sof-tipo').value;
@@ -4102,6 +4154,8 @@ function sofEnviarComando() {
     payload.mensaje = document.getElementById('sof-mensaje').value.trim();
     if (!payload.mensaje) { alert('Escribe el mensaje'); return; }
   } else if (tipo === 'pago_confirmado') {
+    payload.pedido_id = document.getElementById('sof-pago-pedido').value.trim();
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(payload.pedido_id)) { alert('Indica el ID del pedido cuyo pago completo confirmas.'); return; }
     payload.entrega = document.getElementById('sof-entrega').value.trim();
     } else if (tipo === 'disponibilidad_confirmada') {
     payload.detalle = document.getElementById('sof-detalle-disp').value.trim();
@@ -4110,17 +4164,32 @@ function sofEnviarComando() {
   }
 
   var status = document.getElementById('sof-status');
+  if(tipo==='pago_confirmado') {
+    var intentos=sofEnviarComando._pagosIntentados || (sofEnviarComando._pagosIntentados=Object.create(null));
+    if(intentos[payload.pedido_id]) {
+      status.textContent='Pedido '+payload.pedido_id+': ya se intentó confirmar en esta sesión. Consulta el estado del pago; no reenvíes el comando.';
+      return;
+    }
+    intentos[payload.pedido_id]=true;
+    document.getElementById('sof-pago-estado').textContent='';
+  }
   status.textContent = 'Enviando...';
   apiPostViaJSONP(payload, function(err, res) {
+    if(tipo==='pago_confirmado') {
+      status.textContent='Pedido '+payload.pedido_id+': '+
+        (err || !res || res.ok!==true
+          ? 'Resultado sin confirmar. Consulta el estado del pago antes de cualquier revisión; no reenvíes el comando.'
+          : 'Comando recibido. Consulta el estado del pago para verificar la confirmación vigente.');
+      return;
+    }
     if (err || !res || !res.ok) { status.textContent = 'Error: '+((res&&res.error)||err); return; }
     status.textContent = esNota ? 'Nota guardada: el cliente no la verá' : 'Enviado';
     document.getElementById('sof-mensaje').value = '';
     document.getElementById('sof-entrega').value = '';
+    if(tipo!=='pago_confirmado') document.getElementById('sof-pago-pedido').value = '';
     setTimeout(function(){ sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre); status.textContent=''; }, 1200);
   });
 }
-
-// Aviso de llegada con plantilla: va directo a Railway (sin Apps Script, sin reintentos automáticos)
 var sofEnviandoLlegada = false;
 function sofEnviarAvisoLlegada() {
   if (sofEnviandoLlegada) return;
@@ -4148,55 +4217,37 @@ function sofEnviarAvisoLlegada() {
   })
   .catch(function(){ sofEnviandoLlegada = false; status.textContent = 'Error de conexión: revisa en el chat si el aviso salió antes de reintentar'; });
 }
-
-// Acciones que mandan mensajes a clientes: NUNCA se reintentan solas (el reintento a los 20 s duplicaba el mensaje aunque el primero ya hubiera salido)
 var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia', 'registrar_baja', 'revertir_baja'];
-
 function apiPostViaJSONP(data, callback, _intentoReintento) {
   data = authData(data, 'admin');
   var encoded = encodeURIComponent(JSON.stringify(data));
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
-  var timeout = setTimeout(function() {
-    if (window[cbName]) {
-      delete window[cbName];
-      var sc = document.getElementById('sc_'+cbName);
-      if (sc) sc.remove();
-      if (!_intentoReintento && ACCIONES_SIN_REINTENTO.indexOf(data.accion) >= 0) {
-        console.warn('[apiPostViaJSONP] Timeout SIN reintento (esta acción manda mensajes a clientes):', data.accion);
-        var errEnvio = new Error('No se recibió respuesta en 20 s. El mensaje pudo haberse enviado: revisa el chat antes de volver a intentarlo.');
-        errEnvio.toString = function () { return errEnvio.message; };
-        callback(errEnvio);
-        return;
-      }
-      if (_intentoReintento) {
-        console.error('[apiPostViaJSONP] Timeout de nuevo tras reintentar — se detiene, no se reintenta más:', data.accion);
-        callback(new Error('Tiempo de espera agotado (dos intentos)'));
-        return;
-      }
-      console.warn('[apiPostViaJSONP] Timeout — reintentando UNA sola vez:', data.accion);
-      apiPostViaJSONP(data, callback, true);
-    }
-  }, 20000);
-  window[cbName] = function(res) {
+  var terminado = false;
+  function terminar(err, res) {
+    if (terminado) return;
+    terminado = true;
     clearTimeout(timeout);
     delete window[cbName];
     var sc = document.getElementById('sc_'+cbName);
     if (sc) sc.remove();
-    callback(null, res);
+    callback(err, res);
+  }
+  // Generar guía puede tardar más (cotización + paquetería): se espera más, nunca se reintenta.
+  var esperaMs = (data.accion === 'enviar_comando_sofia' && data.tipo === 'generar_guia') ? 90000 : 20000;
+  var timeout = setTimeout(function() {
+    terminar(new Error('Resultado de operación sin confirmar; revisar antes de repetir'));
+  }, esperaMs);
+  window[cbName] = function(res) {
+    terminar(null, res);
   };
   var script = document.createElement('script');
   script.id = 'sc_'+cbName;
   script.onerror = function() {
-    clearTimeout(timeout);
-    delete window[cbName];
-    script.remove();
-    callback(new Error('Error de red'));
+    terminar(new Error('Error de red; resultado sin confirmar, revisar antes de repetir'));
   };
   script.src = API_URL + '?_data=' + encoded + '&t=' + Date.now() + '&callback=' + cbName;
   document.head.appendChild(script);
 }
-
-/* CARGAR DATOS */
 function cargarTodo() {
   setSyncStatus('load','Cargando...');
   // Load config
@@ -4233,10 +4284,7 @@ function cargarTodo() {
     listo=total; check();
   });
 }
-
 function setSyncStatus(t,m){ var el=document.getElementById('sync-status'); el.className='sync sync-'+(t==='ok'?'ok':t==='err'?'err':'load'); el.textContent=m; }
-
-/* NAV */
 function navTab(t) {
   ['dashboard','reporte','meds','clientes','lotes','antimicrobianos','vencimientos','compras','gastos','utilidad','precios','pwds','fiscal','bi','sofia'].forEach(function(x){
     var secEl=document.getElementById('sec-'+x);
@@ -4267,11 +4315,9 @@ function navTab(t) {
   if(t==='utilidad'){ inicializarFechasUtilidad(); cargarDeudas(); }
   if(t==='sofia'){ cargarConversacionesSofia(); sofIniciarAutoRefresh(); }
   if(t==='precios'){ renderReportePrecios(); }
-  if(t==='fiscal'){ FiscalModule.onLogin('Administrador'); }
+  if(t==='fiscal'){ FiscalModule.onLogin(perfilActual); }
   if(t==='antimicrobianos'){ cargarRegistroAntimicrobianos(); }
 }
-
-/* DASHBOARD MAESTRO */
 function cargarDashboard() {
   if (!ventas || !ventas.length) {
     // Datos aún no cargados — reintentar
@@ -4404,10 +4450,6 @@ function cargarDashboard() {
   renderCaja('dash-caja-suc1', ['SUC1','MTY']);
   renderCaja('dash-caja-suc2', ['SUC2','SLP']);
 }
-
-/* REPORTE */
-
-/* ── Helper: fijar selector de sucursal según perfil ───────── */
 function _fijarSucursalSel(selId) {
   var sel = document.getElementById(selId);
   if (!sel) return;
@@ -4415,14 +4457,12 @@ function _fijarSucursalSel(selId) {
   else if (perfilActual === 'slp') { sel.value = 'SLP'; sel.disabled = true; }
   else                             { sel.disabled = false; }
 }
-/* ── Helper: obtener sucursal forzada por perfil ────────────── */
 function _sucursalPerfil(selId) {
   if (perfilActual === 'mty') return 'MTY';
   if (perfilActual === 'slp') return 'SLP';
   var sel = document.getElementById(selId);
   return sel ? sel.value : '';
 }
-
 function inicializarFechasCompras(){
   var hoy=new Date(), inicio=new Date(hoy.getFullYear(),hoy.getMonth(),1);
   document.getElementById('c-hasta').value=fechaLocal(hoy);
@@ -4439,7 +4479,6 @@ function inicializarFechasCompras(){
     }
   }
 }
-
 function inicializarFechas(){
   var hoy=new Date(), inicio=new Date(hoy.getFullYear(),hoy.getMonth(),1);
   document.getElementById('r-hasta').value=fechaLocal(hoy);
@@ -4447,9 +4486,7 @@ function inicializarFechas(){
   _fijarSucursalSel('r-suc');
   inicializarFechasGastos();
 }
-
 function ff(f){ if(!f)return''; var p=String(f).split('T')[0].split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:f; }
-
 function generarReporte(){
   var desde=document.getElementById('r-desde').value;
   var hasta=document.getElementById('r-hasta').value;
@@ -4574,7 +4611,6 @@ function generarReporte(){
   document.getElementById('reporte-body').innerHTML=tbody;
   window._reporteData={filas:filas, desde:desde, hasta:hasta, suc:suc, totalPiezas:totalPiezas, totalIngresos:totalIngresos, totalCosto:totalCosto};
 }
-
 function exportarCSV(){
   var d=window._reporteData||{};
   var filas=d.filas||[];
@@ -4596,7 +4632,6 @@ function exportarCSV(){
   a.download='Solmedix_Reporte_'+d.desde+'_'+d.hasta+'.csv';
   a.click();
 }
-
 function exportarPDF(){
   var d=window._reporteData||{};
   var filas=d.filas||[];
@@ -4650,8 +4685,6 @@ function exportarPDF(){
   w.document.close();
   setTimeout(function(){w.print();},600);
 }
-
-/* REPORTE INVENTARIO */
 function renderInventario(lista){
   var src=(lista||lotes).slice();
   // Filtrar por sucursal según perfil
@@ -4714,12 +4747,10 @@ function renderInventario(lista){
   document.getElementById('reporte-inv-stats').innerHTML='<div class="reporte-header"><div class="stat-card"><div class="stat-label">Lotes activos</div><div class="stat-value">'+src.length+'</div></div><div class="stat-card"><div class="stat-label">Total piezas</div><div class="stat-value">'+totalPiezas+'</div></div><div class="stat-card"><div class="stat-label">Valor inventario</div><div class="stat-value">$'+totalValor.toLocaleString('es-MX',{minimumFractionDigits:2})+'</div><div class="stat-sub">a precio de costo</div></div></div>';
   window._invData={src:src,totalPiezas:totalPiezas,totalValor:totalValor};
 }
-
 function filtrarInventario(){
   var q=document.getElementById('bq-inv').value.trim().toLowerCase();
   renderInventario(q.length<2?lotes:lotes.filter(function(l){return l.medicamento.toLowerCase().indexOf(q)>=0||l.lote.toLowerCase().indexOf(q)>=0;}));
 }
-
 function exportarInventarioCSV(){
   if(!lotes.length){alert('No hay datos de inventario');return;}
   var q=function(s){return s===null||s===undefined?'':String(s).split(',').join(' ').split('"').join(' ');};
@@ -4738,16 +4769,13 @@ function exportarInventarioCSV(){
   a.download='Solmedix_Inventario_'+fechaHoy()+'.csv';
   a.click();
 }
-
 var registroAntimicrobianos = [];
-
 function cargarRegistroAntimicrobianos() {
   apiGet('registro_antimicrobianos', function(e, d) {
     if (!e && d) registroAntimicrobianos = d.registro || [];
     renderRegistroAntimicrobianos();
   });
 }
-
 function renderRegistroAntimicrobianos() {
   var tbody = document.getElementById('am-tbody');
   var vacio = document.getElementById('am-vacio');
@@ -4784,7 +4812,6 @@ function renderRegistroAntimicrobianos() {
   }
   tbody.innerHTML = html;
 }
-
 function exportarAntimicrobianosCSV(){
   if(!registroAntimicrobianos.length){alert('No hay datos de antimicrobianos');return;}
   var q=function(s){return s===null||s===undefined?'':String(s).split(',').join(' ').split('"').join(' ');};
@@ -4800,7 +4827,6 @@ function exportarAntimicrobianosCSV(){
   a.download='Solmedix_Registro_Antimicrobianos_'+fechaHoy()+'.csv';
   a.click();
 }
-
 function exportarInventarioPDF(){
   if(!lotes.length){alert('No hay datos de inventario');return;}
   var totalPiezas=0,totalValor=0;
@@ -4828,14 +4854,12 @@ function exportarInventarioPDF(){
 /* ═══════════════════════════════════════════════
    ENTRADA DE INVENTARIO POR XML — multi-factura
 ═══════════════════════════════════════════════ */
-// Estado acumulado de sesión de entrada
 var _xmlSesion = {
   facturas: [],   // [{info, conceptos, confirmada}]
   activo:   -1    // índice de la factura actualmente en edición
 };
 var xmlConceptos   = [];  // alias para la factura activa (compat. con renderXmlResult)
 var xmlFacturaInfo = {};  // alias para la factura activa
-
 function onXmlDrop(e) {
   e.preventDefault();
   var files = e.dataTransfer.files;
@@ -4852,7 +4876,6 @@ function onXmlFile(e) {
 function agregarMasXML() {
   document.getElementById('xml-file-input').click();
 }
-
 function _procesarArchivosXML(files) {
   var idx = 0;
   function siguiente() {
@@ -4900,7 +4923,6 @@ function _procesarArchivosXML(files) {
   }
   siguiente();
 }
-
 function _renderListaFacturas() {
   var facturas = _xmlSesion.facturas;
   var panel = document.getElementById('xml-facturas-acumuladas');
@@ -4949,7 +4971,6 @@ function _renderListaFacturas() {
       facturas.length+' factura(s) | '+totalLotes+' lote(s) listos para ingresar';
   }
 }
-
 function _abrirFacturaEdicion(idx) {
   _xmlSesion.activo = idx;
   var f = _xmlSesion.facturas[idx];
@@ -4960,7 +4981,6 @@ function _abrirFacturaEdicion(idx) {
   if (alrtEl) alrtEl.style.display='none';
   document.getElementById('xml-result').style.display='block';
 }
-
 function _eliminarFactura(idx) {
   if (!confirm('¿Quitar esta factura de la sesión?')) return;
   _xmlSesion.facturas.splice(idx,1);
@@ -4982,10 +5002,7 @@ function formatearFechaVenc(input, idx) {
   input.value = v;
   xmlConceptos[idx].fecha_vencimiento = v;
 }
-
-// ── Dropdown medicamentos XML — flotante fijo en viewport ──────────────
 var _medDropActivo = null;
-
 function _getOrCreateDropFloat() {
   var drop = document.getElementById('med-drop-float');
   if (!drop) {
@@ -5003,7 +5020,6 @@ function _getOrCreateDropFloat() {
   }
   return drop;
 }
-
 function _posicionarDropFloat(idx) {
   var inp = document.getElementById('med-search-' + idx);
   if (!inp) return;
@@ -5029,13 +5045,11 @@ function _posicionarDropFloat(idx) {
   }
   drop.style.display = 'flex';
 }
-
 function _cerrarDropFloat() {
   var drop = document.getElementById('med-drop-float');
   if (drop) drop.style.display = 'none';
   _medDropActivo = null;
 }
-
 function filtrarMedXml(idx, query) {
   _medDropActivo = idx;
   var q = query.toLowerCase().trim();
@@ -5059,34 +5073,28 @@ function filtrarMedXml(idx, query) {
   }
   _posicionarDropFloat(idx);
 }
-
 function seleccionarMedXmlEvt(el) {
   var idx = parseInt(el.getAttribute('data-idx'));
   var medId = el.getAttribute('data-med-id');
   var nombre = el.getAttribute('data-med-nombre');
   seleccionarMedXml(idx, medId, nombre);
 }
-
 function mostrarDropdownXml(idx) {
   _medDropActivo = idx;
   filtrarMedXml(idx, document.getElementById('med-search-'+idx).value);
 }
-
 function ocultarDropdownXml(idx) {
   if (_medDropActivo === idx) _cerrarDropFloat();
 }
-
 function ocultarDropdownXmlDelay(idx) {
   setTimeout(function(){ ocultarDropdownXml(idx); }, 200);
 }
-
 function seleccionarMedXml(idx, medId, nombre) {
   document.getElementById('med-'+idx).value = medId;
   document.getElementById('med-search-'+idx).value = nombre;
   _cerrarDropFloat();
   xmlConceptos[idx].medId = medId;
 }
-
 function confirmarFacturaActual() {
   var idx = _xmlSesion.activo;
   if (idx<0) return;
@@ -5111,11 +5119,9 @@ function confirmarFacturaActual() {
   document.getElementById('xml-result').style.display='none';
   _renderListaFacturas();
 }
-
 function cancelarXmlActual() {
   document.getElementById('xml-result').style.display='none';
 }
-
 function limpiarXmlTodo() {
   _xmlSesion = { facturas:[], activo:-1 };
   xmlConceptos=[]; xmlFacturaInfo={};
@@ -5126,12 +5132,9 @@ function limpiarXmlTodo() {
   document.getElementById('xml-aplicar-panel').style.display='none';
   window._pdfComprobantes = []; limpiarPdf();
 }
-// Alias para compatibilidad
 function limpiarXml(){ limpiarXmlTodo(); }
-
 var _xmlCola = []; var _xmlColaIdx = 0;
 function _procesarSiguienteXML(){}  // deprecated — ahora todo va por _procesarArchivosXML
-
 function procesarXML(file) {
   if (!/\.xml$/i.test(file.name)) {
     alert('Solo se aceptan archivos .xml');
@@ -5196,7 +5199,6 @@ function procesarXML(file) {
   };
   reader.readAsText(file, 'UTF-8');
 }
-
 function renderXmlResult() {
   // Header
   var h = xmlFacturaInfo;
@@ -5244,7 +5246,6 @@ function renderXmlResult() {
   document.getElementById('xml-result').style.display = 'block';
   document.getElementById('xml-upload-zone').style.display = 'none';
 }
-
 function autoMatch(descripcion) {
   var desc = descripcion.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   var bestId = '';
@@ -5274,7 +5275,6 @@ function autoMatch(descripcion) {
   }
   return bestId;
 }
-
 function limpiarXml() {
   xmlConceptos = [];
   xmlFacturaInfo = {};
@@ -5302,7 +5302,6 @@ function onPdfComprobanteFile(input) {
 
 // Array de comprobantes PDF (múltiples soportados)
 window._pdfComprobantes = [];
-
 function _renderListaPdfs() {
   var lista = document.getElementById('pdf-lista');
   if (!lista) return;
@@ -5324,13 +5323,11 @@ function _renderListaPdfs() {
     : 'Haz clic para seleccionar PDF de comprobante Albo';
   document.getElementById('pdf-upload-icon').textContent = n > 0 ? '+' : 'PDF';
 }
-
 function quitarPdf(idx) {
   window._pdfComprobantes.splice(idx, 1);
   document.getElementById('pdf-file-input').value = '';
   _renderListaPdfs();
 }
-
 function limpiarPdf() {
   window._pdfComprobantes = [];
   document.getElementById('pdf-file-input').value = '';
@@ -5338,7 +5335,6 @@ function limpiarPdf() {
   document.getElementById('pdf-upload-label').textContent = 'Haz clic para seleccionar PDF de comprobante Albo';
   document.getElementById('pdf-upload-icon').textContent = 'PDF';
 }
-  
 function aplicarEntrada() {
   var facturas = _xmlSesion.facturas;
   if (!facturas || !facturas.length) { entradaAlrt('No hay facturas cargadas.','e'); return; }
@@ -5481,7 +5477,6 @@ for(var i=0;i<lotes.length;i++){
   }
   procesarSiguiente();
 }
-
 function _parsearPdfAlbo(dataUrl, cb) {
   try {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -5527,7 +5522,6 @@ function _parsearPdfAlbo(dataUrl, cb) {
     cb(null);
   }
 }
-
 function _parseFechaAlboTexto(str) {
   var meses = {'enero':'01','febrero':'02','marzo':'03','abril':'04','mayo':'05','junio':'06',
                'julio':'07','agosto':'08','septiembre':'09','octubre':'10','noviembre':'11','diciembre':'12'};
@@ -5535,7 +5529,6 @@ function _parseFechaAlboTexto(str) {
   if (!m) return str;
   return m[3] + '-' + (meses[m[2].toLowerCase()]||'00') + '-' + m[1].padStart(2,'0');
 }
-
 function entradaAlrt(msg, tipo) {
   var el = document.getElementById('entrada-alrt');
   el.className = 'alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali');
@@ -5683,7 +5676,6 @@ function renderCompras(lista) {
   document.getElementById('compras-stats').innerHTML = statsHtml;
   window._comprasData = src;
 }
-
 function filtrarCompras() {
   var desde = document.getElementById('c-desde').value;
   var hasta = document.getElementById('c-hasta').value;
@@ -5704,7 +5696,6 @@ function filtrarCompras() {
   });
   renderCompras(src);
 }
-
 function buscarTrazabilidad() {
   var loteQuery = document.getElementById('traz-lote').value.trim().toUpperCase();
   var cont = document.getElementById('traz-result');
@@ -5772,7 +5763,6 @@ function buscarTrazabilidad() {
 
   cont.innerHTML = html;
 }
-
 function exportarComprasCSV() {
   var src = window._comprasData || compras;
   if (!src.length) { alert('No hay datos para exportar'); return; }
@@ -5789,7 +5779,6 @@ function exportarComprasCSV() {
   a.download = 'Solmedix_Compras_'+fechaHoy()+'.csv';
   a.click();
 }
-
 function exportarComprasPDF() {
   var src = window._comprasData || compras;
   if (!src.length) { alert('No hay datos para exportar'); return; }
@@ -5808,8 +5797,6 @@ function exportarComprasPDF() {
   w.document.close();
   setTimeout(function(){ w.print(); }, 600);
 }
-
-
 function exportarReportePagos() {
   var src = window._comprasData || compras;
   if (!src.length) { alert('No hay datos para exportar'); return; }
@@ -5836,8 +5823,6 @@ function exportarReportePagos() {
   w.document.write('</body></html>');
   w.document.close();
 }
-
-
 function exportarReporteFacturas() {
   var src = window._comprasData || compras;
   if (!src.length) { alert('No hay datos para exportar'); return; }
@@ -5902,8 +5887,6 @@ function exportarReporteFacturas() {
   w.document.write('</body></html>');
   w.document.close();
 }
-
-
 function _iconOjo(abierto){
   return abierto
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-2.2 2.9M6.3 6.3C3.8 8.1 2.5 12 2.5 12s3.5 6 9.5 6a9.8 9.8 0 0 0 3.1-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
@@ -5916,7 +5899,6 @@ function toggleOjo(inputId,btn){
   btn.innerHTML=_iconOjo(mostrar);
   btn.setAttribute('aria-label',mostrar?'Ocultar contraseña':'Mostrar contraseña');
 }
-
 function cambiarPwd(perfil) {
   if(perfilActual!=='admin'){alert('Solo el administrador puede cambiar contrasenas');return;}
   var fieldId = 'new-pwd-'+perfil.replace('_','-');
@@ -5925,17 +5907,22 @@ function cambiarPwd(perfil) {
   var nuevaPwd = campo.value.trim();
   if(!nuevaPwd){alert('Ingresa la nueva contrasena');return;}
   var clave = 'pwd_'+perfil;
-  apiPost({accion:'guardar_password', clave:clave, valor:nuevaPwd}, function(err){
+  apiPost({accion:'guardar_password', clave:clave, valor:nuevaPwd}, function(err, res){
+    var alrt=document.getElementById('pwd-alrt');
+    if(err || !res || res.ok!==true){
+      // Sin confirmación del servidor no se da por cambiada (la anterior sigue vigente).
+      alrt.className='alrt ale';
+      alrt.textContent='No se guardó la contraseña: '+((res&&(res.error||res.auth_reason||res.codigo))||(err&&err.message)||'sin respuesta del servidor')+'. La contraseña anterior sigue vigente; intenta de nuevo.';
+      alrt.style.display='block';
+      return;
+    }
     configSistema[clave] = nuevaPwd;
     campo.value='';
-    var alrt=document.getElementById('pwd-alrt');
     alrt.className='alrt als'; alrt.textContent='Contrasena actualizada correctamente.';
     alrt.style.display='block';
     setTimeout(function(){alrt.style.display='none';},3000);
   });
 }
-
-// Show contrasenas tab only for admin
 function mostrarTabsSegunPerfil(){
   // Set perfil chip
   var chipTextos = { admin:'Administrador', mty:'Suc. Monterrey', slp:'Suc. San Luis Potosi' };
@@ -6045,7 +6032,6 @@ function filtrarMeds(){
   var q=document.getElementById('bq-med').value.trim().toLowerCase();
   renderMeds(q?medicamentos.filter(function(m){return m.nombre.toLowerCase().indexOf(q)>=0||(m.categoria||'').toLowerCase().indexOf(q)>=0;}):medicamentos);
 }
-
 function abrirModalMed(med){
   document.getElementById('modal-med-titulo').textContent=med?'Editar medicamento':'Nuevo medicamento';
   document.getElementById('med-nombre').value=med?med.nombre:'';
@@ -6087,11 +6073,9 @@ function abrirModalMed(med){
 }
 function cerrarModalMed(e){if(e.target===document.getElementById('modal-med-overlay'))cerrarModalMedBtn();}
 function cerrarModalMedBtn(){document.getElementById('modal-med-overlay').classList.remove('show');}
-
 function editarMed(id){
   for(var i=0;i<medicamentos.length;i++){if(String(medicamentos[i].id)===String(id)){abrirModalMed(medicamentos[i]);return;}}
 }
-
 function guardarMedicamento(){
   var nombre=document.getElementById('med-nombre').value.trim();
   var precio=parseFloat(document.getElementById('med-precio').value)||0;
@@ -6130,9 +6114,7 @@ function guardarMedicamento(){
   });
 }
 function medAlrt(msg,tipo){var el=document.getElementById('med-alrt');el.className='alrt '+(tipo==='e'?'ale':'als');el.textContent=msg;el.style.display='block';}
-
 var creditos = [];
-
 function clientesTab(t){
   document.getElementById('cl-lista').style.display = t==='lista' ? 'block':'none';
   document.getElementById('cl-creditos').style.display = t==='creditos' ? 'block':'none';
@@ -6142,7 +6124,6 @@ function clientesTab(t){
   });
   if(t==='creditos') renderCreditosTab();
 }
-
 function renderCreditosTab(){
   var sel = document.getElementById('credito-cliente-sel');
   var nombresUnicos = {};
@@ -6154,10 +6135,12 @@ function renderCreditosTab(){
 
   var saldoTotal=0, clientesSaldo=0, cargosPendientes=0;
   nombres.forEach(function(n){
-    var r=calcularCreditoCliente(n);
-    saldoTotal+=r.saldoTotal;
-    if(r.saldoTotal>0.01) clientesSaldo++;
-    cargosPendientes+=r.pendientes.length;
+    sedesCreditoCliente(n).forEach(function(sede){
+      var r=calcularCreditoCliente(n,sede);
+      saldoTotal+=r.saldoTotal;
+      if(r.saldoTotal>0.01) clientesSaldo++;
+      cargosPendientes+=r.pendientes.length;
+    });
   });
   var kpis=document.getElementById('creditos-kpis');
   if(kpis){
@@ -6168,12 +6151,13 @@ function renderCreditosTab(){
   }
   if(actual && nombresUnicos[actual]) renderCreditoCliente();
 }
-
-// FIFO: los abonos se aplican a los cargos más antiguos primero.
-// Se recalcula siempre desde el historial completo — nunca se modifica un
-// registro histórico, así que es imposible que se corrompa el rastro.
-function calcularCreditoCliente(nombre){
-  var movs = creditos.filter(function(c){ return c.cliente===nombre; })
+function calcularCreditoCliente(nombre,sede){
+  if(!sede){
+    var sedes=sedesCreditoCliente(nombre);
+    if(sedes.length>1) throw Error('Selecciona la sucursal de la cuenta.');
+    sede=sedes[0];
+  }
+  var movs = creditos.filter(function(c){ return c.cliente===nombre && (c.sucursal||'sin-sede')===sede; })
     .slice().sort(function(a,b){ return new Date(a.fecha)-new Date(b.fecha); });
   var cargos = movs.filter(function(m){ return m.tipo==='cargo'||m.tipo==='saldo_inicial'; })
     .map(function(m){ return {fecha:m.fecha, monto:m.monto, folio:m.folio_venta, notas:m.notas, restante:m.monto}; });
@@ -6188,24 +6172,45 @@ function calcularCreditoCliente(nombre){
   var saldoTotal = pendientes.reduce(function(s,c){ return s+c.restante; },0);
   return { pendientes:pendientes, saldoTotal:saldoTotal };
 }
-
-function renderCreditoCliente(){
+function sedesCreditoCliente(nombre){
+  return Array.from(new Set(creditos.filter(function(c){return c.cliente===nombre;})
+    .map(function(c){return c.sucursal||'sin-sede';})));
+}
+function renderCreditoCliente(sede){
   var nombre = document.getElementById('credito-cliente-sel').value;
   var cont = document.getElementById('credito-detalle');
   if(!nombre){ cont.innerHTML='<div class="empty-state">Selecciona un cliente para ver su cuenta.</div>'; return; }
-  var r = calcularCreditoCliente(nombre);
+  var sedes=sedesCreditoCliente(nombre);
+  var selector='';
+  if(sedes.length===1) sede=sedes[0];
+  if(sedes.length>1){
+    selector='<label>Sucursal de la cuenta <select onchange="renderCreditoCliente(this.value)"><option value="">Selecciona una sucursal</option>'+
+      ['MTY','SLP','sin-sede'].filter(function(s){return sedes.includes(s);}).map(function(s){
+        return '<option value="'+s+'"'+(s===sede?' selected':'')+'>'+(s==='sin-sede'?'Sin sucursal registrada':s)+'</option>';
+      }).join('')+'</select></label>';
+    if(!sedes.includes(sede)){cont.innerHTML=selector;return;}
+  }
+  var etiquetaSede=sede==='sin-sede'?'Sin sucursal registrada':sede;
+  var r = calcularCreditoCliente(nombre,sede);
   var estado = r.saldoTotal>0.01 ? 'Saldo pendiente' : 'Cuenta al corriente';
   var nombreJS = nombre.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-  var html = '<div class="credit-account-head">'+
+  var html = selector+'<div class="credit-account-head">'+
     '<div><div class="credit-account-label">Saldo actual</div><div class="credit-account-value">$'+r.saldoTotal.toLocaleString('es-MX',{minimumFractionDigits:2})+'</div>'+ 
-    '<div class="credit-account-meta">'+nombre+' · '+estado+'</div></div>'+ 
-    '<button class="btn" onclick="copiarEstadoCuenta(\''+nombreJS+'\')">Copiar estado de cuenta</button>'+ 
+    '<div class="credit-account-meta">'+nombre+' · '+etiquetaSede+' · '+estado+'</div></div>'+ 
+    '<button class="btn" onclick="copiarEstadoCuenta(\''+nombreJS+'\',\''+sede+'\')">Copiar estado de cuenta</button>'+ 
     '</div>';
-  html += '<div class="module-toolbar credit-payment-bar">'+
+  var cobrable=(sede==='MTY'||sede==='SLP') && !sedes.includes('sin-sede');
+  if(cobrable) html += '<div class="module-toolbar credit-payment-bar">'+
     '<input type="number" id="abono-monto" placeholder="Monto del abono" min="0" step="0.01"/>'+ 
+    '<select id="abono-metodo" aria-label="Medio de pago" onchange="document.getElementById(\'abono-sucursal\').hidden=this.value!==\'Efectivo\'"><option value="">Selecciona el medio de pago</option><option>Efectivo</option><option>Sin efectivo</option></select>'+
+    '<select id="abono-sucursal" aria-label="Sucursal que recibe el efectivo" hidden><option value="">¿Dónde recibiste el efectivo?</option><option>MTY</option><option>SLP</option></select>'+
     '<input type="text" id="abono-notas" placeholder="Nota opcional"/>'+ 
-    '<button class="btn btnp" onclick="registrarAbono(\''+nombreJS+'\')">Registrar abono</button>'+ 
+    '<button id="abono-registrar" class="btn btnp" onclick="registrarAbono(\''+nombreJS+'\',\''+sede+'\')">Registrar abono</button>'+ 
     '</div>';
+  html += '<label>Sucursal del historial <select id="abonos-sede" onchange="consultarAbonosRegistrados()"><option value="">Seleccionar sucursal</option><option>MTY</option><option>SLP</option><option value="sin-sede">Sin sucursal registrada</option></select></label>'+
+    '<label>Número de asiento (opcional) <input id="abonos-asiento" type="text" inputmode="numeric"/></label>'+
+    '<button type="button" class="btn" onclick="consultarAbonosRegistrados()">Consultar abonos registrados</button>'+
+    '<pre id="abonos-registrados" style="white-space:pre-wrap" aria-live="polite"></pre>';
   html += '<div class="section-head compact"><div><h3>Cargos pendientes</h3><p>Se muestran del más antiguo al más reciente.</p></div></div>';
   if(!r.pendientes.length){
     html += '<div class="empty-state">Sin cargos pendientes. La cuenta está al corriente.</div>';
@@ -6221,21 +6226,108 @@ function renderCreditoCliente(){
     html += '</tbody></table></div>';
   }
   cont.innerHTML = html;
+  document.getElementById('abonos-sede').value=sede;
+  if(!cobrable) return;
+  var boton=document.getElementById('abono-registrar');
+  try {
+    var guardado=sessionStorage.getItem(clavePendienteCredito(nombre,sede));
+    if(!guardado) return;
+    var pendiente=JSON.parse(guardado), campos=JSON.parse(pendiente.firma);
+    if(!pendiente.id || !Array.isArray(campos) || campos.length!==4) throw Error();
+    document.getElementById('abono-monto').value=campos[0];
+    document.getElementById('abono-metodo').value=campos[1];
+    document.getElementById('abono-notas').value=campos[2];
+    var sucursal=document.getElementById('abono-sucursal');
+    sucursal.value=campos[3];
+    sucursal.hidden=campos[1]!=='Efectivo';
+    boton.textContent='Reintentar abono pendiente';
+  } catch(_) {
+    boton.disabled=true;
+    boton.textContent='Revisa el historial del abono antes de continuar';
+  }
 }
-
-function registrarAbono(nombre){
+function consultarAbonosRegistrados(){
+  var cliente=document.getElementById('credito-cliente-sel').value;
+  var salida=document.getElementById('abonos-registrados');
+  var selector=document.getElementById('abonos-sede'), sede=selector.value;
+  var numero=document.getElementById('abonos-asiento').value.trim().replace(/^#/,'');
+  salida.textContent='Consultando el historial…';
+  apiGet('creditos',function(err,res){
+    if(document.getElementById('abonos-registrados')!==salida ||
+       document.getElementById('credito-cliente-sel').value!==cliente || selector.value!==sede ||
+       document.getElementById('abonos-asiento').value.trim().replace(/^#/,'')!==numero) return;
+    if(err || !res || res.ok===false || !Array.isArray(res.creditos)){
+      salida.textContent='No se pudo consultar el historial. Vuelve a consultarlo antes de repetir el cobro.';
+      return;
+    }
+    var cuenta=res.creditos.filter(function(r){return r.cliente===cliente;});
+    var sedes=Array.from(new Set(cuenta.map(function(r){return r.sucursal||'sin-sede';})));
+    if(!sede && sedes.length>1){
+      salida.textContent='Este nombre aparece en varias cuentas. Selecciona la sucursal del historial.';
+      return;
+    }
+    var elegida=sede||sedes[0];
+    if(elegida) selector.value=elegida;
+    var filas=cuenta.filter(function(r){return r.tipo==='abono' && (r.sucursal||'sin-sede')===elegida &&
+      (!numero || String(r.id)===numero);}).reverse();
+    var detalle=filas.map(function(r){
+      var fecha=new Date(r.fecha);
+      return ['#'+r.id,isNaN(fecha.getTime())?'Fecha por verificar':fecha.toLocaleString('es-MX',{timeZone:'America/Monterrey'}),
+        r.sucursal||'Sucursal por verificar','$'+Number(r.monto).toFixed(2),r.notas||''].filter(Boolean).join(' · ');
+    });
+    salida.textContent=(detalle.length?detalle.join('\n'):(numero?'Sin coincidencias para ese asiento y sucursal.':'Sin abonos registrados en esta cuenta.'))+
+      '\nSi falta el cobro o hay varios similares, concilia el movimiento antes de capturarlo de nuevo.';
+  });
+}
+function clavePendienteCredito(nombre,sede){
+  var antigua='solmedix-abono-pendiente:'+nombre;
+  if(sessionStorage.getItem(antigua)){
+    if(sedesCreditoCliente(nombre).length!==1) throw Error('Referencia anterior sin cuenta inequívoca');
+    return antigua;
+  }
+  return 'solmedix-abono-cuenta:'+JSON.stringify([nombre,sede]);
+}
+function registrarAbono(nombre,sedeCuenta){
+  var sedes=sedesCreditoCliente(nombre);
+  if(!sedeCuenta && sedes.length===1) sedeCuenta=sedes[0];
+  var cargo=creditos.find(function(r){return r.cliente===nombre && r.sucursal===sedeCuenta &&
+    (r.tipo==='cargo'||r.tipo==='saldo_inicial');});
+  if(!cargo || !cargo.id){alert('Consulta de nuevo la cuenta antes de registrar el abono.');return;}
   var monto = Number(document.getElementById('abono-monto').value)||0;
   var notas = document.getElementById('abono-notas').value.trim();
+  var metodo = document.getElementById('abono-metodo').value;
   if(!monto || monto<=0){ alert('Ingresa un monto válido'); return; }
-  apiPostViaJSONP({accion:'registrar_abono_credito', cliente:nombre, monto:monto, notas:notas}, function(err,res){
-    if(err || !res || !res.ok){ alert('No se pudo registrar el abono. Intenta de nuevo.'); return; }
-    creditos.push({id:res.id, fecha:new Date().toISOString(), cliente:nombre, tipo:'abono', monto:monto, folio_venta:'', notas:notas});
+  if(!metodo){ alert('Selecciona el medio de pago.'); return; }
+  var sede=metodo==='Efectivo'?document.getElementById('abono-sucursal').value:'';
+  if(metodo==='Efectivo' && !sede){alert('Indica dónde recibiste el efectivo.');return;}
+  var clave;
+  var firma=JSON.stringify([monto,metodo,notas,sede]), pendiente;
+  try {
+    clave=clavePendienteCredito(nombre,sedeCuenta);
+    pendiente=JSON.parse(sessionStorage.getItem(clave)||'null');
+    if(pendiente && pendiente.firma!==firma){alert('Hay un abono sin confirmar. Revisa el crédito antes de cambiar los datos.');return;}
+    if(!pendiente){
+      pendiente={firma:firma,id:crypto.randomUUID()};
+      sessionStorage.setItem(clave,JSON.stringify(pendiente));
+    }
+  } catch(_){alert('No se pudo conservar la referencia del abono.');return;}
+  apiPostViaJSONP({accion:'registrar_abono_credito', cliente:nombre, monto:monto, notas:notas,metodo:metodo,sucursal:sede,
+    cuenta_sucursal:sedeCuenta,cuenta_cargo_id:cargo.id,operation_id:pendiente.id}, function(err,res){
+    if(sessionStorage.getItem(clave)!==JSON.stringify(pendiente)) return;
+    if(err || !res || !res.ok){
+      if(res && res.estado==='RECHAZADO_SIN_ESCRITURA') sessionStorage.removeItem(clave);
+      alert(res && res.error || 'Abono sin confirmar. Reintenta con los mismos datos.'); return;
+    }
+    if(JSON.parse(sessionStorage.getItem(clave)||'null')?.id!==pendiente.id) return;
+    sessionStorage.removeItem(clave);
+    if(!creditos.some(function(c){return String(c.id)===String(res.id);}))
+      creditos.push({id:res.id, fecha:new Date().toISOString(), sucursal:res.sucursal, cliente:nombre, tipo:'abono', monto:monto, folio_venta:'', notas:notas});
     document.getElementById('abono-monto').value='';
     document.getElementById('abono-notas').value='';
     renderCreditosTab();
+    alert('Abono confirmado en '+res.sucursal+'. Asiento #'+res.id+'.');
   });
 }
-
 function nuevoClienteCredito(){
   var nombre = prompt('Nombre exacto del cliente (como aparece en sus ventas):');
   if(!nombre) return;
@@ -6243,17 +6335,16 @@ function nuevoClienteCredito(){
   if(!monto || monto<0){ alert('Monto inválido'); return; }
   apiPostViaJSONP({accion:'registrar_saldo_inicial_credito', cliente:nombre.trim(), monto:monto}, function(err,res){
     if(err || !res || !res.ok){ alert('No se pudo registrar. Intenta de nuevo.'); return; }
-    creditos.push({id:res.id, fecha:new Date().toISOString(), cliente:nombre.trim(), tipo:'saldo_inicial', monto:monto, folio_venta:'', notas:'Saldo inicial'});
+    creditos.push({id:res.id, fecha:new Date().toISOString(), sucursal:res.sucursal, cliente:nombre.trim(), tipo:'saldo_inicial', monto:monto, folio_venta:'', notas:'Saldo inicial'});
     renderCreditosTab();
     document.getElementById('credito-cliente-sel').value = nombre.trim();
     renderCreditoCliente();
   });
 }
-
-function copiarEstadoCuenta(nombre){
-  var r = calcularCreditoCliente(nombre);
+function copiarEstadoCuenta(nombre,sede){
+  var r = calcularCreditoCliente(nombre,sede);
   var hoy = new Date().toLocaleDateString('es-MX');
-  var txt = '*Estado de cuenta — Solmedix*\n'+nombre+'\nFecha: '+hoy+'\n\n';
+  var txt = '*Estado de cuenta — Solmedix*\n'+nombre+' · '+(sede==='sin-sede'?'Sin sucursal registrada':sede)+'\nFecha: '+hoy+'\n\n';
   if(!r.pendientes.length){
     txt += 'Sin cargos pendientes. Cuenta al corriente.';
   } else {
@@ -6265,7 +6356,6 @@ function copiarEstadoCuenta(nombre){
   }
   navigator.clipboard.writeText(txt).then(function(){ alert('Estado de cuenta copiado. Pégalo en WhatsApp.'); });
 }
-
 function renderClientesAdmin(lista){
   var src=(lista||clientes).slice().sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es');});
   if(!lista) {
@@ -6276,7 +6366,10 @@ function renderClientesAdmin(lista){
   var saldoPorNombre={};
   var nombresCredito={};
   creditos.forEach(function(c){ if(c.cliente) nombresCredito[c.cliente]=1; });
-  Object.keys(nombresCredito).forEach(function(n){ saldoPorNombre[n.toLowerCase()]=calcularCreditoCliente(n).saldoTotal; });
+  function claveSaldo(n,s){return JSON.stringify([n.trim().toLowerCase(),s||'sin-sede']);}
+  Object.keys(nombresCredito).forEach(function(n){
+    sedesCreditoCliente(n).forEach(function(s){saldoPorNombre[claveSaldo(n,s)]=calcularCreditoCliente(n,s).saldoTotal;});
+  });
 
   var ultimaCompra={};
   ventas.forEach(function(v){
@@ -6289,7 +6382,7 @@ function renderClientesAdmin(lista){
   var totalSaldo=0, conRFC=0;
   src.forEach(function(c){
     if(c.rfc) conRFC++;
-    totalSaldo += Number(saldoPorNombre[String(c.nombre||'').trim().toLowerCase()]||0);
+    totalSaldo += Number(saldoPorNombre[claveSaldo(c.nombre||'',c.sucursal)]||0);
   });
   var kpis=document.getElementById('clientes-kpis');
   if(kpis){
@@ -6306,7 +6399,7 @@ function renderClientesAdmin(lista){
   for(var i=0;i<src.length;i++){
     var c=src[i];
     var key=String(c.nombre||'').trim().toLowerCase();
-    var saldo=Number(saldoPorNombre[key]||0);
+    var saldo=Number(saldoPorNombre[claveSaldo(c.nombre||'',c.sucursal)]||0);
     html+='<tr><td><div class="cell-primary">'+c.nombre+'</div><div class="cell-meta">'+(c.correo||c.sucursal||'Sin correo registrado')+'</div></td>'+ 
       '<td>'+(c.telefono||'—')+'</td><td class="mono">'+(c.rfc||'—')+'</td>'+ 
       '<td class="num mono">'+(saldo>0?'$'+saldo.toLocaleString('es-MX',{minimumFractionDigits:2}):'—')+'</td>'+ 
@@ -6316,12 +6409,10 @@ function renderClientesAdmin(lista){
   html+='</tbody></table></div>';
   cont.innerHTML=html;
 }
-
 function filtrarClientesAdmin(){
   var q=document.getElementById('bq-cli').value.trim().toLowerCase();
   renderClientesAdmin(q.length<2?clientes:clientes.filter(function(c){return c.nombre.toLowerCase().indexOf(q)>=0||String(c.telefono||'').indexOf(q)>=0||String(c.rfc||'').toLowerCase().indexOf(q)>=0;}));
 }
-
 function abrirEditarCliente(id){
   var c=null;
   for(var i=0;i<clientes.length;i++){if(String(clientes[i].id)===String(id)){c=clientes[i];break;}}
@@ -6340,7 +6431,6 @@ function abrirEditarCliente(id){
 }
 function cerrarModalCli(e){if(e.target===document.getElementById('modal-cli-overlay'))cerrarModalCliBtn();}
 function cerrarModalCliBtn(){document.getElementById('modal-cli-overlay').classList.remove('show');['cli-nombre','cli-tel','cli-rfc','cli-correo','cli-direccion','cli-cp'].forEach(function(id){document.getElementById(id).value='';});document.getElementById('cli-regimen').value='';document.getElementById('cli-uso').value='';}
-
 function guardarEdicionCliente(){
   var nombre=document.getElementById('cli-nombre').value.trim();
   var id=document.getElementById('cli-editando-id').value;
@@ -6355,7 +6445,6 @@ function guardarEdicionCliente(){
   });
 }
 function cliAlrt(msg,tipo){var el=document.getElementById('cli-alrt');el.className='alrt '+(tipo==='e'?'ale':'als');el.textContent=msg;el.style.display='block';}
-
 function renderVentasAdmin(lista){
   var src=lista||ventas;
   if(!lista && perfilActual==='mty') src=src.filter(function(v){return v.sucursal==='MTY'||!v.sucursal;});
@@ -6402,7 +6491,6 @@ function renderVentasAdmin(lista){
   }
   tbody.innerHTML=html;
 }
-
 function filtrarVentasAdmin(){
   var q=document.getElementById('bq-venta').value.trim().toLowerCase();
   var selSuc=document.getElementById('fil-suc-venta');
@@ -6415,7 +6503,6 @@ function filtrarVentasAdmin(){
   if(q.length>=2) src=src.filter(function(v){ return v.cliente.toLowerCase().indexOf(q)>=0||v.clave.toLowerCase().indexOf(q)>=0||String(v.id).indexOf(q)>=0; });
   renderVentasAdmin((q.length<2&&!suc)?null:src);
 }
-
 function pedirBorrarVenta(id){
   ventaABorrar=id;
   document.getElementById('borrar-folio-txt').textContent='Folio #'+String(id).padStart(4,'0');
@@ -6424,7 +6511,6 @@ function pedirBorrarVenta(id){
 }
 function cerrarModalBorrar(e){if(e.target===document.getElementById('modal-borrar-overlay'))cerrarModalBorrarBtn();}
 function cerrarModalBorrarBtn(){document.getElementById('modal-borrar-overlay').classList.remove('show');ventaABorrar=null;}
-
 function confirmarBorrado(){
   if(!ventaABorrar)return;
   var btn=document.getElementById('btn-confirmar-borrar');
@@ -6499,8 +6585,6 @@ function calcularOptimo(medId) {
   // Buffer del 20% sobre promedio real, mínimo 1
   return Math.max(1, Math.ceil(promMensual * 1.2));
 }
-
-// Suma existencias de un medicamento en todos sus lotes de la sucursal activa
 function stockTotalMed(medId, sucursal) {
   var total = 0;
   for (var i = 0; i < lotes.length; i++) {
@@ -6511,8 +6595,140 @@ function stockTotalMed(medId, sucursal) {
   }
   return total;
 }
-
-
+var BAJA_MOTIVOS = {
+  caducidad:            'Caducidad',
+  devolucion_proveedor: 'Devolución a proveedor',
+  dano:                 'Daño o deterioro',
+  ajuste_conteo:        'Ajuste por conteo físico'
+};
+var bajaEnviando = false;
+function bajaEsc(s){ return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function bajaMoney(n){ return '$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function bajaEsMerma(b){ return b.motivo==='caducidad' || b.motivo==='dano' || (b.motivo==='ajuste_conteo' && Number(b.cantidad)<0); }
+function bajaLoteLocal(loteId){
+  for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(loteId)) return lotes[i]; }
+  return null;
+}
+function bajaPuedeLote(l){
+  var s=String(l.sucursal||'MTY').toUpperCase();
+  if(perfilActual==='admin') return true;
+  if(perfilActual==='mty') return s==='MTY';
+  if(perfilActual==='slp') return s==='SLP';
+  return false;
+}
+function bajaAlrt(msg,tipo){var el=document.getElementById('baja-alrt');el.className='alrt '+(tipo==='e'?'ale':tipo==='i'?'ali':'als');el.textContent=msg;el.style.display='block';}
+function abrirModalBaja(loteId, motivo){
+  var l=bajaLoteLocal(loteId);
+  if(!l){ alert('No se encontró el lote. Presiona Actualizar e intenta de nuevo.'); return; }
+  if(!bajaPuedeLote(l)){ alert('Tu perfil solo puede dar de baja lotes de su sucursal. Este lote es de '+(l.sucursal||'MTY')+'.'); return; }
+  document.getElementById('baja-lote-id').value=l.id;
+  document.getElementById('baja-med-nombre').textContent=l.medicamento;
+  document.getElementById('baja-lote-info').textContent='Lote '+l.lote+' · '+(l.sucursal||'MTY')+' · Existencias actuales: '+(Number(l.existencias)||0)+' pzas · Costo unit. '+bajaMoney(l.costo);
+  document.getElementById('baja-motivo').value=motivo||'';
+  document.getElementById('baja-cantidad').value='';
+  document.getElementById('baja-folio').value='';
+  document.getElementById('baja-monto-nc').value='';
+  document.getElementById('baja-monto-nc').dataset.editado='';
+  document.getElementById('baja-notas').value='';
+  document.getElementById('baja-alrt').style.display='none';
+  var btn=document.getElementById('btn-confirmar-baja'); btn.disabled=false; btn.textContent='Registrar baja';
+  bajaCambioMotivo();
+  document.getElementById('modal-baja-overlay').classList.add('show');
+  setTimeout(function(){ var c=document.getElementById('baja-cantidad'); if(c) c.focus(); },50);
+}
+function cerrarModalBaja(){ document.getElementById('modal-baja-overlay').classList.remove('show'); }
+function bajaCambioMotivo(){
+  var m=document.getElementById('baja-motivo').value;
+  var cant=document.getElementById('baja-cantidad');
+  document.getElementById('baja-row-folio').style.display=(m==='caducidad'||m==='dano')?'':'none';
+  document.getElementById('baja-row-nc').style.display=m==='devolucion_proveedor'?'':'none';
+  document.getElementById('baja-cant-hint').style.display=m==='ajuste_conteo'?'':'none';
+  document.getElementById('baja-cant-label').textContent=m==='ajuste_conteo'?'Diferencia contra el sistema (piezas) *':'Cantidad (piezas) *';
+  document.getElementById('baja-notas-label').textContent=m==='ajuste_conteo'?'Notas * (obligatorias: explica el conteo)':'Notas';
+  if(m==='ajuste_conteo') cant.removeAttribute('min'); else cant.setAttribute('min','1');
+  bajaRecalcular();
+}
+function bajaRecalcular(){
+  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
+  var res=document.getElementById('baja-resumen');
+  if(!l){ res.innerHTML=''; return; }
+  var m=document.getElementById('baja-motivo').value;
+  var cant=parseInt(document.getElementById('baja-cantidad').value,10);
+  var costo=Number(l.costo)||0, exist=Number(l.existencias)||0;
+  var nc=document.getElementById('baja-monto-nc');
+  if(!m){ res.innerHTML='Selecciona el motivo de la baja.'; return; }
+  if(isNaN(cant)||cant===0){ res.innerHTML='Captura la cantidad.'; if(m==='devolucion_proveedor'&&!nc.dataset.editado) nc.value=''; return; }
+  var valor=Math.round(Math.abs(cant)*costo*100)/100;
+  if(m==='devolucion_proveedor' && !nc.dataset.editado) nc.value=valor.toFixed(2);
+  var delta=m==='ajuste_conteo'?cant:-cant;
+  var queda=exist+delta;
+  var tipo;
+  if(m==='devolucion_proveedor') tipo='No es merma: se espera nota de crédito del proveedor.';
+  else if(m==='ajuste_conteo' && cant>0) tipo='Sobrante: ajuste a favor (no es merma).';
+  else tipo='<strong style="color:#fca5a5">Cuenta como merma</strong> en Utilidad.';
+  var html='Valor: <strong>'+bajaMoney(valor)+'</strong> ('+Math.abs(cant)+' × '+bajaMoney(costo)+')<br>'+
+    'El lote pasa de '+exist+' a <strong>'+queda+'</strong> pzas.<br>'+tipo;
+  if(queda<0) html+='<br><strong style="color:#fca5a5">No hay suficientes existencias para esta baja.</strong>';
+  if(m!=='ajuste_conteo' && cant<0) html+='<br><strong style="color:#fca5a5">La cantidad debe ser mayor a cero.</strong>';
+  res.innerHTML=html;
+}
+function confirmarBaja(){
+  if(bajaEnviando) return;
+  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
+  if(!l){ bajaAlrt('No se encontró el lote.','e'); return; }
+  if(!bajaPuedeLote(l)){ bajaAlrt('Tu perfil no puede dar de baja lotes de '+(l.sucursal||'MTY')+'.','e'); return; }
+  var m=document.getElementById('baja-motivo').value;
+  var cantTxt=document.getElementById('baja-cantidad').value.trim();
+  var cant=Number(cantTxt);
+  var notas=document.getElementById('baja-notas').value.trim();
+  var exist=Number(l.existencias)||0;
+  if(!m){ bajaAlrt('Selecciona el motivo.','e'); return; }
+  if(!cantTxt || !isFinite(cant) || cant===0 || Math.floor(cant)!==cant){ bajaAlrt('La cantidad debe ser un número entero distinto de cero.','e'); return; }
+  if(m!=='ajuste_conteo' && cant<0){ bajaAlrt('La cantidad debe ser mayor a cero.','e'); return; }
+  var delta=m==='ajuste_conteo'?cant:-cant;
+  if(delta<0 && -delta>exist){ bajaAlrt('Solo hay '+exist+' pza(s) en el lote; no se pueden sacar '+(-delta)+'.','e'); return; }
+  if(m==='ajuste_conteo' && !notas){ bajaAlrt('En el ajuste por conteo físico las notas son obligatorias.','e'); return; }
+  var payload={ accion:'registrar_baja', lote_id:l.id, motivo:m, cantidad:cant, notas:notas };
+  if(m==='caducidad'||m==='dano') payload.folio_constancia_destruccion=document.getElementById('baja-folio').value.trim();
+  if(m==='devolucion_proveedor'){
+    var nc=document.getElementById('baja-monto-nc').value.trim();
+    if(nc!=='' && (!isFinite(Number(nc)) || Number(nc)<0)){ bajaAlrt('El monto de la nota de crédito no es válido.','e'); return; }
+    payload.monto_nota_credito=nc;
+  }
+  var texto='¿Registrar '+(m==='ajuste_conteo'?'ajuste de '+(cant>0?'+':'')+cant:'baja de '+cant)+' pza(s) de '+l.medicamento+' (lote '+l.lote+') por "'+BAJA_MOTIVOS[m]+'"?';
+  if(!confirm(texto)) return;
+  var btn=document.getElementById('btn-confirmar-baja');
+  var clave='solmedix.baja.'+perfilActual+'.'+l.id;
+  var firma=JSON.stringify(payload);
+  try{
+    var previo=JSON.parse(sessionStorage.getItem(clave)||'null');
+    if(previo && previo.firma!==firma){bajaAlrt('Hay una captura pendiente para este lote. Revisa el historial antes de cambiarla.','e');return;}
+    var ref=previo || {firma:firma,id:crypto.randomUUID()};
+    sessionStorage.setItem(clave,JSON.stringify(ref));
+    payload.operation_id=ref.id;
+  }catch(e){bajaAlrt('No se pudo guardar la referencia local.','e');return;}
+  bajaEnviando=true; btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Registrando...';
+  bajaAlrt('Registrando baja...','i');
+  apiPostViaJSONP(payload, function(err,res){
+    bajaEnviando=false; btn.disabled=false; btn.textContent='Registrar baja';
+    if(err){ bajaAlrt('Sin respuesta del servidor. La baja pudo haberse registrado: presiona Actualizar y revisa el historial antes de reintentar.','e'); return; }
+    if(!res || !res.ok){
+      if(res && ['cantidad_invalida','motivo_invalido','monto_invalido','notas_obligatorias','existencias_insuficientes','duplicado','sin_permiso','lote_no_encontrado'].indexOf(res.error)>=0) sessionStorage.removeItem(clave);
+      bajaAlrt((res&&(res.mensaje||res.auth_reason||res.error))||'Error desconocido del servidor','e'); return; }
+    sessionStorage.removeItem(clave);
+    for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(l.id)){ lotes[i].existencias=res.nuevaExistencia; break; } }
+    bajaRefrescarVistas();
+    bajaAlrt('Baja #'+(res.baja?res.baja.id:'')+' registrada. El lote quedó con '+res.nuevaExistencia+' pzas.'+(res.aviso?' Atención: '+res.aviso:''), res.aviso?'e':'s');
+    setTimeout(function(){ if(!res.aviso) cerrarModalBaja(); }, 1400);
+  });
+}
+function bajaRefrescarVistas(){
+  renderLotesAdmin();
+  var sv=document.getElementById('sec-vencimientos'); if(sv&&sv.style.display==='block') renderVencimientos();
+  var sb=document.getElementById('si-bajas'); if(sb&&sb.style.display==='block') renderBajas();
+  var sl=document.getElementById('sec-lotes'); var sr=document.getElementById('si-reporte');
+  if(sl&&sl.style.display==='block'&&sr&&sr.style.display==='block') renderInventario();
+}
 function renderLotesAdmin(lista){
   _actualizarVisibilidadFiltroSuc();
   var src=(lista||lotes).slice();
@@ -6570,7 +6786,7 @@ function renderLotesAdmin(lista){
       '<td class="num">'+stockLote+' pzas</td>'+
       '<td title="'+tip+'">'+badge+'<div class="cell-meta">'+tip+'</div></td>'+
       '<td class="num mono">$'+Number(l.costo||0).toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>'+
-      '<td class="actions-col"><button class="btn btns" onclick="abrirEditarLote(\''+l.id+'\')">Editar</button><button class="btn btns" onclick="abrirResurtir(\''+l.med_id+'\',\''+l.medicamento.replace(/'/g,'&#39;')+'\')">Resurtir</button>'+(stockLote>0?'<button class="btn btns" onclick="abrirModalBaja(\''+l.id+'\',\'\')">Baja</button>':'')+'</td></tr>';
+      '<td class="actions-col"><button class="btn btns" onclick="abrirEditarLote(\''+l.id+'\')">Editar</button><button class="btn btns" onclick="abrirResurtir(\''+l.med_id+'\',\''+l.medicamento.replace(/'/g,'&#39;')+'\')">Resurtir</button>'+(bajaPuedeLote(l)?'<button class="btn btns" data-lote="'+bajaEsc(l.id)+'" onclick="abrirModalBaja(this.dataset.lote)">Baja</button>':'')+'</td></tr>';
   }
   tbody.innerHTML=html;
 }
@@ -6579,12 +6795,10 @@ function filtrarLotes(){
   var base=q.length<2?lotes:lotes.filter(function(l){return l.medicamento.toLowerCase().indexOf(q)>=0||l.lote.toLowerCase().indexOf(q)>=0;});
   renderLotesAdmin(base);
 }
-
 function _actualizarVisibilidadFiltroSuc(){
   var sel = document.getElementById('lote-filtro-suc');
   if(sel) sel.style.display = perfilActual === 'admin' ? '' : 'none';
 }
-
 function abrirEditarLote(id){
   var l=null;
   for(var i=0;i<lotes.length;i++){if(String(lotes[i].id)===String(id)){l=lotes[i];break;}}
@@ -6643,7 +6857,6 @@ function abrirEditarLote(id){
 }
 function cerrarModalLote(e){if(e.target===document.getElementById('modal-lote-overlay'))cerrarModalLoteBtn();}
 function cerrarModalLoteBtn(){document.getElementById('modal-lote-overlay').classList.remove('show');}
-
 function guardarEdicionLote(){
   var id=document.getElementById('lote-editando-id').value;
   var existencias=parseInt(document.getElementById('lote-existencias').value)||0;
@@ -6676,250 +6889,6 @@ function guardarEdicionLote(){
   });
 }
 function loteAlrt(msg,tipo){var el=document.getElementById('lote-alrt');el.className='alrt '+(tipo==='e'?'ale':'als');el.textContent=msg;el.style.display='block';}
-
-// ════════════════════════════════════════════════════════════════
-//  BAJAS DE INVENTARIO — modal, historial, acciones
-//  El servidor valida perfil, sucursal, existencias y duplicados;
-//  aquí solo se valida para avisar antes de enviar.
-// ════════════════════════════════════════════════════════════════
-var BAJA_MOTIVOS = {
-  caducidad:            'Caducidad',
-  devolucion_proveedor: 'Devolución a proveedor',
-  dano:                 'Daño o deterioro',
-  ajuste_conteo:        'Ajuste por conteo físico'
-};
-var bajaEnviando = false;
-function bajaEsc(s){ return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function bajaMoney(n){ return '$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
-function bajaEsMerma(b){ return b.motivo==='caducidad' || b.motivo==='dano' || (b.motivo==='ajuste_conteo' && Number(b.cantidad)<0); }
-function bajaLoteLocal(loteId){
-  for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(loteId)) return lotes[i]; }
-  return null;
-}
-function bajaPuedeLote(l){
-  var s=String(l.sucursal||'MTY').toUpperCase();
-  if(perfilActual==='admin') return true;
-  if(perfilActual==='mty') return s==='MTY';
-  if(perfilActual==='slp') return s==='SLP';
-  return false;
-}
-function bajaAlrt(msg,tipo){var el=document.getElementById('baja-alrt');el.className='alrt '+(tipo==='e'?'ale':tipo==='i'?'ali':'als');el.textContent=msg;el.style.display='block';}
-
-function abrirModalBaja(loteId, motivo){
-  var l=bajaLoteLocal(loteId);
-  if(!l){ alert('No se encontró el lote. Presiona Actualizar e intenta de nuevo.'); return; }
-  if(!bajaPuedeLote(l)){ alert('Tu perfil solo puede dar de baja lotes de su sucursal. Este lote es de '+(l.sucursal||'MTY')+'.'); return; }
-  document.getElementById('baja-lote-id').value=l.id;
-  document.getElementById('baja-med-nombre').textContent=l.medicamento;
-  document.getElementById('baja-lote-info').textContent='Lote '+l.lote+' · '+(l.sucursal||'MTY')+' · Existencias actuales: '+(Number(l.existencias)||0)+' pzas · Costo unit. '+bajaMoney(l.costo);
-  document.getElementById('baja-motivo').value=motivo||'';
-  document.getElementById('baja-cantidad').value='';
-  document.getElementById('baja-folio').value='';
-  document.getElementById('baja-monto-nc').value='';
-  document.getElementById('baja-monto-nc').dataset.editado='';
-  document.getElementById('baja-notas').value='';
-  document.getElementById('baja-alrt').style.display='none';
-  var btn=document.getElementById('btn-confirmar-baja'); btn.disabled=false; btn.textContent='Registrar baja';
-  bajaCambioMotivo();
-  document.getElementById('modal-baja-overlay').classList.add('show');
-  setTimeout(function(){ var c=document.getElementById('baja-cantidad'); if(c) c.focus(); },50);
-}
-function cerrarModalBaja(){ document.getElementById('modal-baja-overlay').classList.remove('show'); }
-
-function bajaCambioMotivo(){
-  var m=document.getElementById('baja-motivo').value;
-  var cant=document.getElementById('baja-cantidad');
-  document.getElementById('baja-row-folio').style.display=(m==='caducidad'||m==='dano')?'':'none';
-  document.getElementById('baja-row-nc').style.display=m==='devolucion_proveedor'?'':'none';
-  document.getElementById('baja-cant-hint').style.display=m==='ajuste_conteo'?'':'none';
-  document.getElementById('baja-cant-label').textContent=m==='ajuste_conteo'?'Diferencia contra el sistema (piezas) *':'Cantidad (piezas) *';
-  document.getElementById('baja-notas-label').textContent=m==='ajuste_conteo'?'Notas * (obligatorias: explica el conteo)':'Notas';
-  if(m==='ajuste_conteo') cant.removeAttribute('min'); else cant.setAttribute('min','1');
-  bajaRecalcular();
-}
-
-function bajaRecalcular(){
-  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
-  var res=document.getElementById('baja-resumen');
-  if(!l){ res.innerHTML=''; return; }
-  var m=document.getElementById('baja-motivo').value;
-  var cant=parseInt(document.getElementById('baja-cantidad').value,10);
-  var costo=Number(l.costo)||0, exist=Number(l.existencias)||0;
-  var nc=document.getElementById('baja-monto-nc');
-  if(!m){ res.innerHTML='Selecciona el motivo de la baja.'; return; }
-  if(isNaN(cant)||cant===0){ res.innerHTML='Captura la cantidad.'; if(m==='devolucion_proveedor'&&!nc.dataset.editado) nc.value=''; return; }
-  var valor=Math.round(Math.abs(cant)*costo*100)/100;
-  if(m==='devolucion_proveedor' && !nc.dataset.editado) nc.value=valor.toFixed(2);
-  var delta=m==='ajuste_conteo'?cant:-cant;
-  var queda=exist+delta;
-  var tipo;
-  if(m==='devolucion_proveedor') tipo='No es merma: se espera nota de crédito del proveedor.';
-  else if(m==='ajuste_conteo' && cant>0) tipo='Sobrante: ajuste a favor (no es merma).';
-  else tipo='<strong style="color:#fca5a5">Cuenta como merma</strong> en Utilidad.';
-  var html='Valor: <strong>'+bajaMoney(valor)+'</strong> ('+Math.abs(cant)+' × '+bajaMoney(costo)+')<br>'+
-    'El lote pasa de '+exist+' a <strong>'+queda+'</strong> pzas.<br>'+tipo;
-  if(queda<0) html+='<br><strong style="color:#fca5a5">No hay suficientes existencias para esta baja.</strong>';
-  if(m!=='ajuste_conteo' && cant<0) html+='<br><strong style="color:#fca5a5">La cantidad debe ser mayor a cero.</strong>';
-  res.innerHTML=html;
-}
-
-function confirmarBaja(){
-  if(bajaEnviando) return;
-  var l=bajaLoteLocal(document.getElementById('baja-lote-id').value);
-  if(!l){ bajaAlrt('No se encontró el lote.','e'); return; }
-  if(!bajaPuedeLote(l)){ bajaAlrt('Tu perfil no puede dar de baja lotes de '+(l.sucursal||'MTY')+'.','e'); return; }
-  var m=document.getElementById('baja-motivo').value;
-  var cantTxt=document.getElementById('baja-cantidad').value.trim();
-  var cant=Number(cantTxt);
-  var notas=document.getElementById('baja-notas').value.trim();
-  var exist=Number(l.existencias)||0;
-  if(!m){ bajaAlrt('Selecciona el motivo.','e'); return; }
-  if(!cantTxt || !isFinite(cant) || cant===0 || Math.floor(cant)!==cant){ bajaAlrt('La cantidad debe ser un número entero distinto de cero.','e'); return; }
-  if(m!=='ajuste_conteo' && cant<0){ bajaAlrt('La cantidad debe ser mayor a cero.','e'); return; }
-  var delta=m==='ajuste_conteo'?cant:-cant;
-  if(delta<0 && -delta>exist){ bajaAlrt('Solo hay '+exist+' pza(s) en el lote; no se pueden sacar '+(-delta)+'.','e'); return; }
-  if(m==='ajuste_conteo' && !notas){ bajaAlrt('En el ajuste por conteo físico las notas son obligatorias.','e'); return; }
-  var payload={ accion:'registrar_baja', lote_id:l.id, motivo:m, cantidad:cant, notas:notas };
-  if(m==='caducidad'||m==='dano') payload.folio_constancia_destruccion=document.getElementById('baja-folio').value.trim();
-  if(m==='devolucion_proveedor'){
-    var nc=document.getElementById('baja-monto-nc').value.trim();
-    if(nc!=='' && (!isFinite(Number(nc)) || Number(nc)<0)){ bajaAlrt('El monto de la nota de crédito no es válido.','e'); return; }
-    payload.monto_nota_credito=nc;
-  }
-  var texto='¿Registrar '+(m==='ajuste_conteo'?'ajuste de '+(cant>0?'+':'')+cant:'baja de '+cant)+' pza(s) de '+l.medicamento+' (lote '+l.lote+') por "'+BAJA_MOTIVOS[m]+'"?';
-  if(!confirm(texto)) return;
-  var btn=document.getElementById('btn-confirmar-baja');
-  bajaEnviando=true; btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Registrando...';
-  bajaAlrt('Registrando baja...','i');
-  apiPostViaJSONP(payload, function(err,res){
-    bajaEnviando=false; btn.disabled=false; btn.textContent='Registrar baja';
-    if(err){ bajaAlrt('Sin respuesta del servidor. La baja pudo haberse registrado: presiona Actualizar y revisa el historial antes de reintentar.','e'); return; }
-    if(!res || !res.ok){ bajaAlrt((res&&(res.mensaje||res.auth_reason||res.error))||'Error desconocido del servidor','e'); return; }
-    if(res.baja) bajas.push(res.baja);
-    for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(l.id)){ lotes[i].existencias=res.nuevaExistencia; break; } }
-    bajaRefrescarVistas();
-    bajaAlrt('Baja #'+(res.baja?res.baja.id:'')+' registrada. El lote quedó con '+res.nuevaExistencia+' pzas.'+(res.aviso?' Atención: '+res.aviso:''), res.aviso?'e':'s');
-    setTimeout(function(){ if(!res.aviso) cerrarModalBaja(); }, 1400);
-  });
-}
-
-function bajaRefrescarVistas(){
-  renderLotesAdmin();
-  var sv=document.getElementById('sec-vencimientos'); if(sv&&sv.style.display==='block') renderVencimientos();
-  var sb=document.getElementById('si-bajas'); if(sb&&sb.style.display==='block') renderBajas();
-  var sl=document.getElementById('sec-lotes'); var sr=document.getElementById('si-reporte');
-  if(sl&&sl.style.display==='block'&&sr&&sr.style.display==='block') renderInventario();
-}
-
-function bajasFiltradas(){
-  var desde=(document.getElementById('bj-desde')||{}).value||'';
-  var hasta=(document.getElementById('bj-hasta')||{}).value||'';
-  var suc=(document.getElementById('bj-suc')||{}).value||'';
-  var mot=(document.getElementById('bj-motivo')||{}).value||'';
-  var est=(document.getElementById('bj-estado')||{}).value||'';
-  if(perfilActual==='mty') suc='MTY';
-  if(perfilActual==='slp') suc='SLP';
-  return bajas.filter(function(b){
-    var f=String(b.fecha||'').slice(0,10);
-    if(desde && f<desde) return false;
-    if(hasta && f>hasta) return false;
-    if(suc && String(b.sucursal||'MTY')!==suc) return false;
-    if(mot && b.motivo!==mot) return false;
-    if(est && (b.estado||'activa')!==est) return false;
-    return true;
-  }).sort(function(a,b){ return String(b.fecha).localeCompare(String(a.fecha)) || (Number(b.id)-Number(a.id)); });
-}
-
-function renderBajas(){
-  var sw=document.getElementById('bj-suc-wrap'); if(sw) sw.style.display=perfilActual==='admin'?'':'none';
-  var src=bajasFiltradas();
-  window._bajasData=src;
-  var activas=src.filter(function(b){ return (b.estado||'activa')==='activa'; });
-  var mermas=activas.filter(bajaEsMerma).reduce(function(s,b){return s+(Number(b.valor)||0);},0);
-  var ncPend=activas.filter(function(b){return b.motivo==='devolucion_proveedor'&&b.estado_nc==='pendiente';});
-  var ncTotal=ncPend.reduce(function(s,b){return s+(Number(b.monto_nota_credito)||0);},0);
-  var sinFolio=activas.filter(function(b){return (b.motivo==='caducidad'||b.motivo==='dano')&&!b.folio_constancia_destruccion;}).length;
-  var st=document.getElementById('bj-stats');
-  if(st) st.innerHTML=
-    '<div class="control-kpi"><div class="control-kpi-label">Bajas activas</div><div class="control-kpi-value">'+activas.length+'</div></div>'+
-    '<div class="control-kpi risk"><div class="control-kpi-label">Mermas</div><div class="control-kpi-value money">'+bajaMoney(mermas)+'</div></div>'+
-    '<div class="control-kpi warn"><div class="control-kpi-label">Notas de crédito pendientes</div><div class="control-kpi-value money">'+bajaMoney(ncTotal)+'</div><div class="control-kpi-sub">'+ncPend.length+' devolución(es)</div></div>'+
-    '<div class="control-kpi"><div class="control-kpi-label">Sin folio de constancia</div><div class="control-kpi-value">'+sinFolio+'</div></div>';
-  var tb=document.getElementById('bajas-body');
-  if(!tb) return;
-  if(!src.length){ tb.innerHTML='<tr><td colspan="11" class="es">Sin bajas para los filtros seleccionados</td></tr>'; return; }
-  var html='';
-  src.forEach(function(b){
-    var activa=(b.estado||'activa')==='activa';
-    var det=[];
-    if(b.motivo==='devolucion_proveedor') det.push('NC '+bajaMoney(b.monto_nota_credito)+' · <span class="status-pill '+(b.estado_nc==='aplicada'?'status-ok':'status-warn')+'">'+(b.estado_nc||'pendiente')+'</span>');
-    if(b.motivo==='caducidad'||b.motivo==='dano') det.push(b.folio_constancia_destruccion?'Constancia: <span class="mono">'+bajaEsc(b.folio_constancia_destruccion)+'</span>':'<span style="color:var(--text-3)">Sin folio de constancia</span>');
-    if(b.motivo==='ajuste_conteo') det.push(Number(b.cantidad)>0?'Sobrante (a favor)':'Faltante (merma)');
-    if(b.notas) det.push('<span style="color:var(--text-3)">'+bajaEsc(b.notas)+'</span>');
-    var acc='';
-    if(activa && (b.motivo==='caducidad'||b.motivo==='dano')) acc+='<button class="btn btns" onclick="bajaCapturarFolio(\''+bajaEsc(b.id)+'\')">'+(b.folio_constancia_destruccion?'Editar folio':'Capturar folio')+'</button>';
-    if(activa && b.motivo==='devolucion_proveedor' && b.estado_nc!=='aplicada') acc+='<button class="btn btns" onclick="bajaMarcarNC(\''+bajaEsc(b.id)+'\')">NC aplicada</button>';
-    if(activa && perfilActual==='admin') acc+='<button class="btn btnd btns" onclick="bajaRevertir(\''+bajaEsc(b.id)+'\')">Revertir</button>';
-    var cant=b.motivo==='ajuste_conteo'?(Number(b.cantidad)>0?'+':'')+b.cantidad:b.cantidad;
-    html+='<tr'+(activa?'':' style="opacity:.55"')+'>'+
-      '<td class="mono" style="white-space:nowrap">'+bajaEsc(String(b.fecha||'').slice(0,16))+'</td>'+
-      '<td><span class="neutral-tag">'+bajaEsc(b.sucursal)+'</span></td>'+
-      '<td><div class="cell-primary">'+bajaEsc(b.medicamento)+'</div><div class="cell-meta">#'+bajaEsc(b.id)+'</div></td>'+
-      '<td class="mono">'+bajaEsc(b.lote)+'</td>'+
-      '<td class="num">'+bajaEsc(cant)+'</td>'+
-      '<td class="num mono">'+bajaMoney(b.valor)+'</td>'+
-      '<td>'+bajaEsc(BAJA_MOTIVOS[b.motivo]||b.motivo)+'</td>'+
-      '<td style="font-size:12px">'+det.join('<br>')+'</td>'+
-      '<td>'+bajaEsc(b.usuario)+'</td>'+
-      '<td><span class="status-pill '+(activa?'status-ok':'status-neutral')+'">'+(activa?'activa':'revertida')+'</span></td>'+
-      '<td class="actions-col">'+acc+'</td></tr>';
-  });
-  tb.innerHTML=html;
-}
-
-function bajaPorId(id){ for(var i=0;i<bajas.length;i++){ if(String(bajas[i].id)===String(id)) return bajas[i]; } return null; }
-
-function bajaActualizarServidor(payload, onOk){
-  apiPostViaJSONP(payload, function(err,res){
-    if(err){ alert('Sin respuesta del servidor. Presiona Actualizar para ver si el cambio se guardó.'); return; }
-    if(!res || !res.ok){ alert('No se guardó: '+((res&&(res.mensaje||res.auth_reason||res.error))||'error desconocido')); return; }
-    onOk(res);
-    if(res.aviso) alert('Atención: '+res.aviso);
-  });
-}
-
-function bajaCapturarFolio(id){
-  var b=bajaPorId(id); if(!b) return;
-  var folio=prompt('Folio de la constancia de destrucción para la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'):', b.folio_constancia_destruccion||'');
-  if(folio===null) return;
-  folio=folio.trim();
-  if(!folio){ alert('El folio no puede ir vacío.'); return; }
-  bajaActualizarServidor({ accion:'actualizar_baja', id:id, folio_constancia_destruccion:folio }, function(){
-    b.folio_constancia_destruccion=folio; renderBajas();
-  });
-}
-
-function bajaMarcarNC(id){
-  var b=bajaPorId(id); if(!b) return;
-  if(!confirm('¿Marcar como APLICADA la nota de crédito de '+bajaMoney(b.monto_nota_credito)+' (baja #'+id+', '+b.medicamento+')?')) return;
-  bajaActualizarServidor({ accion:'actualizar_baja', id:id, estado_nc:'aplicada' }, function(){
-    b.estado_nc='aplicada'; renderBajas();
-  });
-}
-
-function bajaRevertir(id){
-  if(perfilActual!=='admin'){ alert('Solo el administrador puede revertir bajas.'); return; }
-  var b=bajaPorId(id); if(!b) return;
-  var efecto=b.motivo==='ajuste_conteo'&&Number(b.cantidad)>0?'se RESTARÁN '+b.cantidad:'REGRESARÁN '+Math.abs(Number(b.cantidad));
-  var razon=prompt('Revertir la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'): '+efecto+' pza(s) al lote y la baja quedará como "revertida".\n\nMotivo de la reversión (opcional):','');
-  if(razon===null) return;
-  bajaActualizarServidor({ accion:'revertir_baja', id:id, motivo_reversion:razon }, function(res){
-    b.estado='revertida';
-    for(var i=0;i<lotes.length;i++){ if(String(lotes[i].id)===String(b.lote_id)){ lotes[i].existencias=res.nuevaExistencia; break; } }
-    bajaRefrescarVistas();
-  });
-}
-
 function exportarBajasCSV(){
   var src=window._bajasData||bajasFiltradas();
   if(!src.length){ alert('No hay bajas para exportar'); return; }
@@ -6934,8 +6903,6 @@ function exportarBajasCSV(){
   a.download='Solmedix_Bajas_Inventario_'+fechaHoy()+'.csv';
   a.click();
 }
-
-// ── Resurtir — sugerencia de proveedor por historial de compras ──────────
 function abrirResurtir(medId, medNombre) {
   document.getElementById('resurtir-med-nombre').textContent = medNombre;
   document.getElementById('resurtir-sin-historial').style.display = 'none';
@@ -7030,12 +6997,9 @@ function abrirResurtir(medId, medNombre) {
   contenedor.innerHTML = html;
   document.getElementById('modal-resurtir-overlay').classList.add('show');
 }
-
 function cerrarResurtir() {
   document.getElementById('modal-resurtir-overlay').classList.remove('show');
 }
-
-// ── Nuevo lote manual ─────────────────────────────────────
 function abrirNuevoLote() {
   document.getElementById('nl-med-search').value = '';
   document.getElementById('nl-med-id').value = '';
@@ -7051,11 +7015,9 @@ function abrirNuevoLote() {
   var nlSucRow = document.getElementById('nl-suc-row');
   if (nlSucRow) nlSucRow.style.display = perfilActual === 'admin' ? '' : 'none';
 }
-
 function cerrarNuevoLote() {
   document.getElementById('modal-nuevo-lote-overlay').classList.remove('show');
 }
-
 function filtrarNuevoLoteMed(q) {
   var drop = document.getElementById('nl-med-drop');
   var items = medicamentos.filter(function(m){
@@ -7071,27 +7033,23 @@ function filtrarNuevoLoteMed(q) {
   drop.innerHTML = html;
   drop.style.display = 'block';
 }
-
 function seleccionarNlMed(id, nombre) {
   document.getElementById('nl-med-id').value = id;
   document.getElementById('nl-med-search').value = nombre;
   document.getElementById('nl-med-drop').style.display = 'none';
 }
-
 function formatearNlVenc(inp) {
   var v = inp.value.replace(/\D/g, '');
   if (v.length > 2) v = v.slice(0,2) + '/' + v.slice(2);
   if (v.length > 5) v = v.slice(0,5) + '/' + v.slice(5);
   inp.value = v.slice(0, 10);
 }
-
 function nlAlrt(msg, tipo) {
   var el = document.getElementById('nl-alrt');
   el.className = 'alrt ' + (tipo === 'e' ? 'ale' : 'als');
   el.textContent = msg;
   el.style.display = 'block';
 }
-
 function guardarNuevoLote() {
   var medId       = document.getElementById('nl-med-id').value.trim();
   var medNombre   = document.getElementById('nl-med-search').value.trim();
@@ -7152,7 +7110,6 @@ function guardarNuevoLote() {
 /* ═══════════════════════════════════════════════════════════
    GASTOS — MÓDULO COMPLETO
 ═══════════════════════════════════════════════════════════ */
-
 function actualizarResumenGastos() {
   var box=document.getElementById('gastos-kpis');
   if(!box) return;
@@ -7182,8 +7139,6 @@ function actualizarResumenGastos() {
     '<div class="control-kpi"><div class="control-kpi-label">Gasto no fiscal</div><div class="control-kpi-value money">'+mxn(noFiscal)+'</div><div class="control-kpi-sub">Registros activos del mes</div></div>'+
     '<div class="control-kpi'+claseVar+'"><div class="control-kpi-label">Vs. mes anterior</div><div class="control-kpi-value">'+textoVar+'</div><div class="control-kpi-sub">'+subVar+'</div></div>';
 }
-
-// Sub-tabs gastos
 function gastosTab(t) {
   document.getElementById('sg-fiscal').style.display   = t==='fiscal'   ? 'block' : 'none';
   document.getElementById('sg-nofiscal').style.display = t==='nofiscal' ? 'block' : 'none';
@@ -7193,8 +7148,6 @@ function gastosTab(t) {
   document.getElementById('gt-nofiscal').style.borderRadius = 'var(--radius-sm)';
   actualizarResumenGastos();
 }
-
-/* ─── PARSER XML → objeto gasto fiscal ─── */
 function parsearCFDI(xmlText) {
   var parser = new DOMParser();
   var doc = parser.parseFromString(xmlText, 'text/xml');
@@ -7279,8 +7232,6 @@ function parsearCFDI(xmlText) {
     isr_retenido: Math.round(isr_retenido*100)/100
   };
 }
-
-/* ─── UPLOAD HANDLERS ─── */
 function onGfDrop(e) {
   e.preventDefault();
   var files = e.dataTransfer.files;
@@ -7292,7 +7243,6 @@ function onGfFile(e) {
   procesarGfFiles(e.target.files);
   e.target.value='';
 }
-
 function procesarGfFiles(files) {
   gfPendientes = [];
   var total = files.length, done = 0;
@@ -7332,7 +7282,6 @@ function procesarGfFiles(files) {
     })(files[i]);
   }
 }
-
 function renderGfPreview() {
   if (!gfPendientes.length) return;
   var suc = perfilActual==='mty'?'MTY':perfilActual==='slp'?'SLP':(document.getElementById('gf-suc').value||'MTY');
@@ -7364,20 +7313,17 @@ function renderGfPreview() {
   document.getElementById('gf-preview').style.display = 'block';
   document.getElementById('gf-upload-zone').style.display = 'none';
 }
-
 function quitarGfPendiente(i) {
   gfPendientes.splice(i,1);
   if (!gfPendientes.length) limpiarGfPreview();
   else renderGfPreview();
 }
-
 function limpiarGfPreview() {
   gfPendientes = [];
   document.getElementById('gf-preview').style.display = 'none';
   document.getElementById('gf-upload-zone').style.display = 'block';
   document.getElementById('gf-alrt').style.display = 'none';
 }
-
 function guardarGastosFiscales() {
   var suc = perfilActual==='mty'?'MTY':perfilActual==='slp'?'SLP':(document.getElementById('gf-suc-reg')?document.getElementById('gf-suc-reg').value:'');
   if(!suc){
@@ -7423,14 +7369,11 @@ function guardarGastosFiscales() {
   }
   next(0);
 }
-
 function gfAlrt(msg,tipo) {
   var el=document.getElementById('gf-alrt');
   el.className='alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali');
   el.textContent=msg; el.style.display='block';
 }
-
-/* ─── LISTADO GASTOS FISCALES ─── */
 function filtrarGastosFiscales() {
   var desde = document.getElementById('gf-desde').value;
   var hasta  = document.getElementById('gf-hasta').value;
@@ -7450,7 +7393,6 @@ function filtrarGastosFiscales() {
   console.log('GF after filter:', src.length);
   renderGastosFiscales(src);
 }
-
 function renderGastosFiscales(src) {
   var tbody = document.getElementById('gf-body');
   var tfoot = document.getElementById('gf-foot');
@@ -7486,7 +7428,6 @@ function renderGastosFiscales(src) {
   window._gfData = src;
   actualizarResumenGastos();
 }
-
 function cancelarGastoFiscal(uuid) {
   if(!confirm('¿Cancelar este gasto fiscal? Se marcará como cancelado en el sistema.')) return;
   apiPost({accion:'cancelar_gasto_fiscal', uuid:uuid}, function(err){
@@ -7496,7 +7437,6 @@ function cancelarGastoFiscal(uuid) {
     filtrarGastosFiscales();
   });
 }
-
 function exportarGastosFiscalesCSV() {
   var src=window._gfData||gastosFiscales;
   if(!src.length){alert('Sin datos para exportar');return;}
@@ -7510,7 +7450,6 @@ function exportarGastosFiscalesCSV() {
   var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
  a.download='Solmedix_GastosFiscales_'+fechaHoy()+'.csv'; a.click();
 }
-
 function exportarGastosFiscalesPDF() {
   var src=window._gfData||gastosFiscales;
   if(!src.length){alert('Sin datos para exportar');return;}
@@ -7526,8 +7465,6 @@ function exportarGastosFiscalesPDF() {
   w.document.write('<table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Concepto</th><th style="text-align:right">Subtotal</th><th style="text-align:right">IVA</th><th style="text-align:right">Total</th><th>Método</th><th>Suc.</th></tr></thead><tbody>'+filas+'</tbody><tfoot><tr><td colspan="3">TOTALES</td><td style="text-align:right">$'+(totalGF-totalIVA).toLocaleString("es-MX",{minimumFractionDigits:2})+'</td><td style="text-align:right">$'+totalIVA.toLocaleString("es-MX",{minimumFractionDigits:2})+'</td><td style="text-align:right">$'+totalGF.toLocaleString("es-MX",{minimumFractionDigits:2})+'</td><td colspan="2"></td></tr></tfoot></table>');
   w.document.write('</body></html>'); w.document.close(); setTimeout(function(){w.print();},600);
 }
-
-/* ─── GASTOS NO FISCALES ─── */
 function inicializarFechasGastos() {
   var hoy=new Date(), inicio=new Date(hoy.getFullYear(),hoy.getMonth(),1);
   ['gf-desde','gf-hasta','gnf-desde','gnf-hasta'].forEach(function(id){
@@ -7536,7 +7473,6 @@ function inicializarFechasGastos() {
   });
   document.getElementById('gnf-fecha').value = fechaLocal(hoy);
 }
-
 function agregarGastoNF() {
   var fecha   = document.getElementById('gnf-fecha').value;
   var concepto= document.getElementById('gnf-concepto').value.trim().slice(0,30);
@@ -7559,7 +7495,6 @@ function agregarGastoNF() {
     if(btn){btn.disabled=false;btn.textContent='+ Agregar';}
   });
 }
-
 function filtrarGastosNF() {
   var desde = document.getElementById('gnf-desde').value;
   var hasta  = document.getElementById('gnf-hasta').value;
@@ -7579,7 +7514,6 @@ function filtrarGastosNF() {
   console.log('NF after filter:', src.length);
   renderGastosNF(src);
 }
-
 function renderGastosNF(src) {
   var tbody=document.getElementById('gnf-body');
   var tfoot=document.getElementById('gnf-foot');
@@ -7605,7 +7539,6 @@ function renderGastosNF(src) {
   window._gnfData=src;
   actualizarResumenGastos();
 }
-
 function cancelarGastoNF(btn, key) {
   if(!confirm('¿Cancelar este gasto no fiscal?')) return;
   // Find by key
@@ -7617,14 +7550,12 @@ function cancelarGastoNF(btn, key) {
     filtrarGastosNF();
   });
 }
-
 function gnfAlrt(msg,tipo){
   var el=document.getElementById('gnf-alrt');
   el.className='alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali');
   el.textContent=msg; el.style.display='block';
   if(tipo==='s') setTimeout(function(){el.style.display='none';},3500);
 }
-
 function exportarGastosNFCSV(){
   var src=window._gnfData||gastosNF;
   if(!src.length){alert('Sin datos');return;}
@@ -7634,7 +7565,6 @@ function exportarGastosNFCSV(){
   var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download='Solmedix_GastosNoFiscales_'+fechaHoy()+'.csv'; a.click();
 }
-
 function exportarGastosNFPDF(){
   var src=window._gnfData||gastosNF;
   if(!src.length){alert('Sin datos');return;}
@@ -7661,8 +7591,6 @@ function inicializarFechasUtilidad() {
   document.getElementById('ut-empty').style.display = 'block';
   document.getElementById('ut-result').style.display = 'none';
 }
-
-// ── Ritmo mensual de gastos: Solmedix vs Alfredo ────────────────
 function cargarRitmoGastos() {
   var box = document.getElementById('ritmo-gastos-box');
   if (!box) return;
@@ -7693,8 +7621,6 @@ function cargarRitmoGastos() {
     box.innerHTML=html;
   });
 }
-
-// ── Tablero de deudas ──────────────────────────────────────────
 function cargarDeudas() {
   var box = document.getElementById('deudas-box');
   if (!box) return;
@@ -7734,7 +7660,6 @@ function cargarDeudas() {
     box.innerHTML = h;
   });
 }
-
 function calcularUtilidad() {
   var desde = document.getElementById('ut-desde').value;
   var hasta  = document.getElementById('ut-hasta').value;
@@ -7913,7 +7838,6 @@ function calcularUtilidad() {
   document.getElementById('ut-result').style.display = 'block';
   window._utData = { desde,hasta,suc,totalVentas,costoVentas,utilBruta,totalGFneto,totalGNF,utilNeta,margen,totalDeuda,flujoTrasDeuda,totalMermas,totalNCPend,ncPendientesN:ncPendientes.length };
 }
-
 function exportarUtilidadPDF(){
   var d=window._utData;
   if(!d){alert('Calcula primero la utilidad');return;}
@@ -7935,10 +7859,6 @@ function exportarUtilidadPDF(){
   w.document.write('<p style="font-size:10px;color:#555;margin-top:12px">Notas de crédito pendientes (devoluciones a proveedor, no incluidas en mermas): '+fmt(d.totalNCPend||0)+' ('+(d.ncPendientesN||0)+')</p>');
   w.document.write('</body></html>'); w.document.close(); setTimeout(function(){w.print();},600);
 }
-
-
-
-/* ─── index-based cancel helpers (avoids quote nesting issues) ─── */
 function cancelarGastoFiscalByIndex(idx) {
   var src = window._gfData || gastosFiscales;
   if (!src || !src[idx]) return;
@@ -7950,8 +7870,6 @@ function cancelarGastoNFByIndex(idx) {
   var g = src[idx];
   cancelarGastoNF(null, g.fecha + '_' + encodeURIComponent(g.concepto));
 }
-
-/* Sub-tabs módulo Compras */
 function comprasTab(t) {
   ['entrada','credito','reporte','recompra'].forEach(function(k){
     var sid = k==='reporte' ? 'sc-reporte-compras' : 'sc-'+k;
@@ -7963,8 +7881,6 @@ function comprasTab(t) {
   if (t==='credito')   { hldInicializar(); }
   if (t==='recompra')  { renderRecompra(); }
 }
-
-// ── MAPA DE PROVEEDORES PREFERENTES ─────────────────────────
 var PROVEEDORES_PREF = [
   { clave:'benito',   display:'Benito Garza',      match:['benito','garza'] },
   { clave:'hdl',      display:'HDL',               match:['hdl','comercializadora farmaceutica'] },
@@ -7972,7 +7888,6 @@ var PROVEEDORES_PREF = [
   { clave:'difarmer', display:'Difarmer',          match:['difarmer'] },
   { clave:'drogas',   display:'Drogas y Enseres',  match:['drogas','enseres'] }
 ];
-
 function proveedorPreferente(medNombre) {
   // Buscar en historial de compras el proveedor más barato de los permitidos
   var nombre = medNombre.toLowerCase();
@@ -7990,7 +7905,6 @@ function proveedorPreferente(medNombre) {
   candidatos.sort(function(a,b){ return a.costo - b.costo; });
   return candidatos[0];
 }
-
 function renderRecompra() {
   var hoy      = new Date();
   var hace7d   = new Date(hoy.getTime() - 7*24*60*60*1000);
@@ -8131,7 +8045,6 @@ function renderRecompra() {
       +'</tr>';
   }).join('');
 }
-
 function exportarRecompraCSV() {
   var rows = [['Medicamento','Stock actual','Óptimo','Vendidas 7d','Días cobertura','A pedir','Proveedor sugerido','Costo estimado','Vence pronto']];
   document.querySelectorAll('#recompra-body tr').forEach(function(tr) {
@@ -8149,7 +8062,6 @@ function exportarRecompraCSV() {
 ═══════════════════════════════════════════════ */
 var _hldDatoPago = null;   // datos extraídos del PDF
 var _hldFacturasDisp = []; // facturas únicas con saldo
-
 function hldInicializar() {
   var mapaFacturas = {};
   // Filtrar por sucursal según perfil (igual que el resto del sistema)
@@ -8196,7 +8108,6 @@ function hldInicializar() {
 
   hldFiltrarFacturas();
 }
-
 function hldFiltrarFacturas() {
   var prov   = document.getElementById('hld-filtro-prov').value;
   var estado = document.getElementById('hld-filtro-estado').value;
@@ -8231,12 +8142,10 @@ function hldFiltrarFacturas() {
   document.getElementById('hld-facturas-body').innerHTML = html;
   hldActualizarResumen();
 }
-
 function hldCheckAll(chk) {
   document.querySelectorAll('.hld-chk').forEach(function(c){ c.checked=chk.checked; });
   hldActualizarResumen();
 }
-
 function hldActualizarResumen() {
   var seleccionadas = Array.from(document.querySelectorAll('.hld-chk:checked'));
   var sumaFacturas = seleccionadas.reduce(function(s,c){ return s+parseFloat(c.dataset.saldo); }, 0);
@@ -8272,7 +8181,6 @@ function hldActualizarResumen() {
     parcPanel.style.display='none';
   }
 }
-
 function _renderParcialidades(seleccionadas, montoDisp) {
   var html='', restante=montoDisp;
   seleccionadas.forEach(function(chk, i){
@@ -8288,7 +8196,6 @@ function _renderParcialidades(seleccionadas, montoDisp) {
   });
   document.getElementById('hld-parcialidad-body').innerHTML=html;
 }
-
 function onHldPdfFile(input) {
   if (!input.files[0]) return;
   var file = input.files[0];
@@ -8313,7 +8220,6 @@ function onHldPdfFile(input) {
   };
   reader.readAsDataURL(file);
 }
-
 function hldRegistrarPago() {
   var seleccionadas = Array.from(document.querySelectorAll('.hld-chk:checked'));
   if (!seleccionadas.length) { hldAlrt('Selecciona al menos una factura.','e'); return; }
@@ -8400,7 +8306,6 @@ function hldRegistrarPago() {
 
   siguiente();
 }
-
 function hldLimpiar() {
   _hldDatoPago=null;
   document.getElementById('hld-pdf-input').value='';
@@ -8413,7 +8318,6 @@ function hldLimpiar() {
   document.getElementById('hld-chk-all').checked=false;
   document.getElementById('hld-alrt').style.display='none';
 }
-
 function hldAlrt(msg, tipo) {
   var el=document.getElementById('hld-alrt');
   el.style.display='block';
@@ -8425,7 +8329,6 @@ function hldAlrt(msg, tipo) {
    GF COMPROBANTE — Ligar PDF a gasto fiscal
 ══════════════════════════════════════════════ */
 var _gfCompUuid='', _gfCompTotal=0, _gfCompDato=null;
-
 function abrirGfComprobante(uuid, proveedor, total) {
   _gfCompUuid=uuid; _gfCompTotal=total; _gfCompDato=null;
   document.getElementById('gf-comp-info').innerHTML =
@@ -8438,11 +8341,9 @@ function abrirGfComprobante(uuid, proveedor, total) {
   document.getElementById('gf-comp-alrt').style.display='none';
   document.getElementById('modal-gf-comp-overlay').classList.add('show');
 }
-
 function cerrarGfCompModal() {
   document.getElementById('modal-gf-comp-overlay').classList.remove('show');
 }
-
 function onGfCompPdfFile(input) {
   if (!input.files[0]) return;
   var file = input.files[0];
@@ -8462,7 +8363,6 @@ function onGfCompPdfFile(input) {
   };
   reader.readAsDataURL(file);
 }
-
 function guardarGfComprobante() {
   if (!_gfCompDato) { var el=document.getElementById('gf-comp-alrt'); el.style.display='block'; el.className='alrt alrt-err'; el.textContent='Sube el PDF primero.'; return; }
   var btn=document.getElementById('btn-gf-comp-guardar');
@@ -8480,7 +8380,6 @@ function guardarGfComprobante() {
 /* ═══════════════════════════════════════════════════════════
    REPORTE DE PRECIOS Y COSTOS
 ═══════════════════════════════════════════════════════════ */
-
 function togglePriceColumns(event) {
   if(event) event.stopPropagation();
   var pop=document.getElementById('rp-columns-popover');
@@ -8490,7 +8389,6 @@ document.addEventListener('click',function(){
   var pop=document.getElementById('rp-columns-popover');
   if(pop) pop.classList.remove('open');
 });
-
 function renderReportePrecios() {
   if (!document.getElementById('rp-buscar')) return;
   var q=(document.getElementById('rp-buscar').value||'').trim().toLowerCase();
@@ -8571,7 +8469,6 @@ function renderReportePrecios() {
   document.getElementById('rp-body').innerHTML=html;
   window._rpData=src;
 }
-
 function exportarPreciosCSV() {
   var src = window._rpData || [];
   if(!src.length){alert('Sin datos para exportar');return;}
@@ -8584,7 +8481,6 @@ function exportarPreciosCSV() {
   var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download='Solmedix_Precios_'+fechaHoy()+'.csv'; a.click();
 }
-
 function exportarPreciosPDF() {
   var src = window._rpData || [];
   if(!src.length){alert('Sin datos para exportar');return;}
@@ -8618,7 +8514,6 @@ function exportarPreciosPDF() {
   w.document.write('</body></html>');
   w.document.close(); setTimeout(function(){w.print();},600);
 }
-
 function ventasTab(t) {
   // Fix sv-caja placement if it ended up inside sv-gestion
   var svCaja = document.getElementById('sv-caja');
@@ -8637,8 +8532,132 @@ function ventasTab(t) {
   if(t==='gestion') renderVentasAdmin();
   if(t==='caja')    inicializarCajaAdmin();
 }
-
+var bajas=[], revisionHistorialBajas=0;
+function cargarHistorialBajas(){
+  var revision=++revisionHistorialBajas, sesion=authToken;
+  bajas=[]; renderBajas();
+  var cuerpo=document.getElementById('bajas-body');
+  cuerpo.textContent='Cargando historial…';
+  apiGet('bajas',function(error,res){
+    if(revision!==revisionHistorialBajas || sesion!==authToken) return;
+    if(error || !res || !Array.isArray(res.bajas)){
+      cuerpo.textContent='No se pudo consultar el historial. Presiona Actualizar.';
+      return;
+    }
+    bajas=res.bajas; renderBajas();
+  });
+}
+function bajasFiltradas(){
+  var desde=(document.getElementById('bj-desde')||{}).value||'';
+  var hasta=(document.getElementById('bj-hasta')||{}).value||'';
+  var suc=(document.getElementById('bj-suc')||{}).value||'';
+  var mot=(document.getElementById('bj-motivo')||{}).value||'';
+  var est=(document.getElementById('bj-estado')||{}).value||'';
+  if(perfilActual==='mty') suc='MTY';
+  if(perfilActual==='slp') suc='SLP';
+  return bajas.filter(function(b){
+    var f=String(b.fecha||'').slice(0,10);
+    if(desde && f<desde) return false;
+    if(hasta && f>hasta) return false;
+    if(suc && String(b.sucursal||'MTY')!==suc) return false;
+    if(mot && b.motivo!==mot) return false;
+    if(est && (b.estado||'activa')!==est) return false;
+    return true;
+  }).sort(function(a,b){ return String(b.fecha).localeCompare(String(a.fecha)) || (Number(b.id)-Number(a.id)); });
+}
+function renderBajas(){
+  var sw=document.getElementById('bj-suc-wrap'); if(sw) sw.style.display=perfilActual==='admin'?'':'none';
+  var src=bajasFiltradas();
+  var activas=src.filter(function(b){ return (b.estado||'activa')==='activa'; });
+  var mermas=activas.filter(bajaEsMerma).reduce(function(s,b){return s+(Number(b.valor)||0);},0);
+  var ncPend=activas.filter(function(b){return b.motivo==='devolucion_proveedor'&&b.estado_nc==='pendiente';});
+  var ncTotal=ncPend.reduce(function(s,b){return s+(Number(b.monto_nota_credito)||0);},0);
+  var sinFolio=activas.filter(function(b){return (b.motivo==='caducidad'||b.motivo==='dano')&&!b.folio_constancia_destruccion;}).length;
+  var st=document.getElementById('bj-stats');
+  if(st) st.innerHTML=
+    '<div class="control-kpi"><div class="control-kpi-label">Bajas activas</div><div class="control-kpi-value">'+activas.length+'</div></div>'+
+    '<div class="control-kpi risk"><div class="control-kpi-label">Mermas</div><div class="control-kpi-value money">'+bajaMoney(mermas)+'</div></div>'+
+    '<div class="control-kpi warn"><div class="control-kpi-label">Notas de crédito pendientes</div><div class="control-kpi-value money">'+bajaMoney(ncTotal)+'</div><div class="control-kpi-sub">'+ncPend.length+' devolución(es)</div></div>'+
+    '<div class="control-kpi"><div class="control-kpi-label">Sin folio de constancia</div><div class="control-kpi-value">'+sinFolio+'</div></div>';
+  var tb=document.getElementById('bajas-body');
+  if(!tb) return;
+  if(!src.length){ tb.innerHTML='<tr><td colspan="11" class="es">Sin bajas para los filtros seleccionados</td></tr>'; return; }
+  var html='';
+  src.forEach(function(b){
+    var activa=(b.estado||'activa')==='activa';
+    var det=[];
+    if(b.motivo==='devolucion_proveedor') det.push('NC '+bajaMoney(b.monto_nota_credito)+' · <span class="status-pill '+(b.estado_nc==='aplicada'?'status-ok':'status-warn')+'">'+bajaEsc(b.estado_nc||'pendiente')+'</span>');
+    if(b.motivo==='caducidad'||b.motivo==='dano') det.push(b.folio_constancia_destruccion?'Constancia: <span class="mono">'+bajaEsc(b.folio_constancia_destruccion)+'</span>':'<span style="color:var(--text-3)">Sin folio de constancia</span>');
+    if(b.motivo==='ajuste_conteo') det.push(Number(b.cantidad)>0?'Sobrante (a favor)':'Faltante (merma)');
+    if(b.notas) det.push('<span style="color:var(--text-3)">'+bajaEsc(b.notas)+'</span>');
+    var acc='';
+    if(activa && (b.motivo==='caducidad'||b.motivo==='dano')) acc+='<button class="btn btns" data-id="'+bajaEsc(b.id)+'" onclick="bajaCapturarFolio(this.dataset.id)">'+(b.folio_constancia_destruccion?'Editar folio':'Capturar folio')+'</button>';
+    if(activa && b.motivo==='devolucion_proveedor' && b.estado_nc!=='aplicada') acc+='<button class="btn btns" data-id="'+bajaEsc(b.id)+'" onclick="bajaMarcarNC(this.dataset.id)">NC aplicada</button>';
+    if(activa && perfilActual==='admin') acc+='<button class="btn btnd btns" data-id="'+bajaEsc(b.id)+'" onclick="bajaRevertir(this.dataset.id)">Revertir</button>';
+    var cant=b.motivo==='ajuste_conteo'?(Number(b.cantidad)>0?'+':'')+b.cantidad:b.cantidad;
+    html+='<tr'+(activa?'':' style="opacity:.55"')+'>'+
+      '<td class="mono" style="white-space:nowrap">'+bajaEsc(String(b.fecha||'').slice(0,16))+'</td>'+
+      '<td><span class="neutral-tag">'+bajaEsc(b.sucursal)+'</span></td>'+
+      '<td><div class="cell-primary">'+bajaEsc(b.medicamento)+'</div><div class="cell-meta">#'+bajaEsc(b.id)+'</div></td>'+
+      '<td class="mono">'+bajaEsc(b.lote)+'</td>'+
+      '<td class="num">'+bajaEsc(cant)+'</td>'+
+      '<td class="num mono">'+bajaMoney(b.valor)+'</td>'+
+      '<td>'+bajaEsc(BAJA_MOTIVOS[b.motivo]||b.motivo)+'</td>'+
+      '<td style="font-size:12px">'+det.join('<br>')+'</td>'+
+      '<td>'+bajaEsc(b.usuario)+'</td>'+
+      '<td><span class="status-pill '+(activa?'status-ok':'status-neutral')+'">'+(activa?'activa':'revertida')+'</span></td>'+
+      '<td class="actions-col">'+acc+'</td></tr>';
+  });
+  tb.innerHTML=html;
+}
+function bajaPorId(id){ for(var i=0;i<bajas.length;i++){ if(String(bajas[i].id)===String(id)) return bajas[i]; } return null; }
+function bajaActualizarServidor(payload, onOk){
+  var sesion=authToken;
+  apiPostViaJSONP(payload, function(err,res){
+    if(sesion!==authToken) return;
+    if(err){ alert('Sin respuesta del servidor. Presiona Actualizar para ver si el cambio se guardó.'); return; }
+    if(!res || !res.ok){ alert('No se guardó: '+((res&&(res.mensaje||res.auth_reason||res.error))||'error desconocido')); return; }
+    onOk(res);
+    if(res.aviso) alert('Atención: '+res.aviso);
+  });
+}
+function bajaCapturarFolio(id){
+  var b=bajaPorId(id); if(!b) return;
+  var folio=prompt('Folio de la constancia de destrucción para la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'):', b.folio_constancia_destruccion||'');
+  if(folio===null) return;
+  folio=folio.trim();
+  if(!folio){ alert('El folio no puede ir vacío.'); return; }
+  bajaActualizarServidor({ accion:'actualizar_baja', id:id, folio_constancia_destruccion:folio }, function(){
+    cargarHistorialBajas();
+  });
+}
+function bajaMarcarNC(id){
+  var b=bajaPorId(id); if(!b) return;
+  if(!confirm('¿Marcar como APLICADA la nota de crédito de '+bajaMoney(b.monto_nota_credito)+' (baja #'+id+', '+b.medicamento+')?')) return;
+  bajaActualizarServidor({ accion:'actualizar_baja', id:id, estado_nc:'aplicada' }, function(){
+    cargarHistorialBajas();
+  });
+}
+function bajaRevertir(id){
+  if(perfilActual!=='admin'){ alert('Solo el administrador puede revertir bajas.'); return; }
+  var b=bajaPorId(id); if(!b) return;
+  var efecto=b.motivo==='ajuste_conteo'&&Number(b.cantidad)>0?'se RESTARÁN '+b.cantidad:'REGRESARÁN '+Math.abs(Number(b.cantidad));
+  var razon=prompt('Revertir la baja #'+id+' ('+b.medicamento+', lote '+b.lote+'): '+efecto+' pza(s) al lote y la baja quedará como "revertida".\n\nMotivo de la reversión (opcional):','');
+  if(razon===null) return;
+  bajaActualizarServidor({ accion:'revertir_baja', id:id, motivo_reversion:razon }, function(res){
+    var sesion=authToken;
+    apiGet('lotes',function(err,resultado){
+      if(sesion===authToken && perfilActual==='admin' && !err && resultado && Array.isArray(resultado.lotes)){
+        lotes=resultado.lotes; renderLotesAdmin();
+      }
+    });
+    cargarHistorialBajas();
+  });
+}
 function inventarioTab(t) {
+  document.getElementById('si-bajas').style.display=t==='bajas'?'block':'none';
+  document.getElementById('it-bajas').className='nav-tab'+(t==='bajas'?' on':'');
+  if(t==='bajas') cargarHistorialBajas();
   document.getElementById('si-lotes').style.display   = t==='lotes'   ? 'block' : 'none';
   document.getElementById('si-reporte').style.display = t==='reporte' ? 'block' : 'none';
   document.getElementById('si-carga').style.display   = t==='carga'   ? 'block' : 'none';
@@ -8682,7 +8701,6 @@ function inventarioTab(t) {
    DEVOLUCIÓN DE COMPRA
 ═══════════════════════════════════════════════════════════ */
 var _compraADevolver = null;
-
 function pedirDevolucionCompra(idx) {
   var src = window._comprasData || compras;
   var c   = src[idx];
@@ -8733,14 +8751,12 @@ function pedirDevolucionCompra(idx) {
   document.getElementById('dev-alrt').style.display = 'none';
   document.getElementById('modal-devolucion-overlay').classList.add('show');
 }
-
 function actualizarBtnDevolucion() {
   var checked = document.getElementById('dev-check').checked;
   var btn = document.getElementById('btn-aplicar-devolucion');
   btn.disabled = !checked;
   btn.style.opacity = checked ? '1' : '.4';
 }
-
 function cerrarModalDevolucion(e) {
   if (e.target === document.getElementById('modal-devolucion-overlay')) cerrarModalDevolucionBtn();
 }
@@ -8748,7 +8764,6 @@ function cerrarModalDevolucionBtn() {
   document.getElementById('modal-devolucion-overlay').classList.remove('show');
   _compraADevolver = null;
 }
-
 function aplicarDevolucionCompra() {
   var c = _compraADevolver;
   if (!c) return;
@@ -8815,7 +8830,6 @@ function aplicarDevolucionCompra() {
    CARGA MASIVA DE INVENTARIO DESDE EXCEL
 ═══════════════════════════════════════════════════════════ */
 var _xlsxFilas = [];
-
 function onXlsxDrop(e) {
   e.preventDefault();
   var file = e.dataTransfer.files[0];
@@ -8874,14 +8888,11 @@ function descargarPlantillaExcel() {
 
   XLSX.writeFile(wb, 'Plantilla_Inventario_Solmedix.xlsx');
 }
-
-
 function onXlsxFile(e) {
   var file = e.target.files[0];
   if (file) procesarXlsx(file);
   e.target.value = '';
 }
-
 function procesarXlsx(file) {
   if (!file.name.match(/\.xlsx?$/i)) { alert('Solo archivos .xlsx o .xls'); return; }
 
@@ -8932,8 +8943,6 @@ function procesarXlsx(file) {
   };
   reader.readAsArrayBuffer(file);
 }
-
-/* Auto-match: busca el medicamento con mayor coincidencia de palabras */
 function autoMatchNombre(nombre) {
   if (!nombre) return '';
   var desc  = nombre.toLowerCase();
@@ -8950,7 +8959,6 @@ function autoMatchNombre(nombre) {
   }
   return bestId;
 }
-
 function renderXlsxPreview() {
   var html = '';
   for (var i = 0; i < _xlsxFilas.length; i++) {
@@ -8982,7 +8990,6 @@ function renderXlsxPreview() {
   document.getElementById('xlsx-upload-zone').style.display = 'none';
   document.getElementById('xlsx-alrt').style.display = 'none';
 }
-
 function actualizarBadgeXlsx(idx, sel) {
   var badge = document.getElementById('xlsx-badge-'+idx);
   if (!badge) return;
@@ -8994,21 +9001,18 @@ function actualizarBadgeXlsx(idx, sel) {
     sel.closest('tr').style.background = 'rgba(239,68,68,.08)';
   }
 }
-
 function limpiarXlsx() {
   _xlsxFilas = [];
   document.getElementById('xlsx-preview').style.display = 'none';
   document.getElementById('xlsx-upload-zone').style.display = 'block';
   document.getElementById('xlsx-alrt').style.display = 'none';
 }
-
 function xlsxAlrt(msg, tipo) {
   var el = document.getElementById('xlsx-alrt');
   el.className = 'alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali');
   el.textContent = msg;
   el.style.display = 'block';
 }
-
 function aplicarCargaXlsx() {
   var suc = document.getElementById('xlsx-suc').value || 'SLP';
 
@@ -9082,7 +9086,6 @@ function aplicarCargaXlsx() {
    ORDENAMIENTO DE TABLA COMPRAS
 ═══════════════════════════════════════════════════════════ */
 var _comprasSort = { col: 'fecha', dir: -1 }; // -1 = desc (más reciente primero)
-
 function sortCompras(col) {
   if (_comprasSort.col === col) {
     _comprasSort.dir *= -1; // Toggle dirección
@@ -9108,7 +9111,6 @@ function sortCompras(col) {
   aplicarOrdenCompras(src);
   renderCompras(src);
 }
-
 function aplicarOrdenCompras(src) {
   var col = _comprasSort.col, dir = _comprasSort.dir;
   src.sort(function(a, b) {
@@ -9136,7 +9138,6 @@ function aplicarOrdenCompras(src) {
    CAJA — ADMIN
 ═══════════════════════════════════════════════════════════ */
 var _cajaDatosAdmin = [];
-
 function inicializarCajaAdmin() {
   // Configurar selector de sucursal
   var sel  = document.getElementById('ca-suc');
@@ -9185,7 +9186,6 @@ function inicializarCajaAdmin() {
   sc.src = authUrl(API_URL + '?accion=caja&callback=' + cbName, 'admin');
   document.head.appendChild(sc);
 }
-
 function renderCajaAdmin() {
   var desde = document.getElementById('ca-desde') ? document.getElementById('ca-desde').value : '';
   var hasta  = document.getElementById('ca-hasta') ? document.getElementById('ca-hasta').value : '';
@@ -9271,7 +9271,6 @@ function renderCajaAdmin() {
     desde:document.getElementById('ca-desde').value,
     hasta:document.getElementById('ca-hasta').value };
 }
-
 function exportarCajaAdminXLSX() {
   var d = window._cajaAdminData;
   if (!d||!d.keys.length) { alert('Sin datos'); return; }
@@ -9299,7 +9298,6 @@ function exportarCajaAdminXLSX() {
   XLSX.utils.book_append_sheet(wb, ws, 'Caja');
   XLSX.writeFile(wb, 'Solmedix_Caja_'+d.desde+'_'+d.hasta+'.xlsx');
 }
-
 function exportarCajaAdminPDF() {
   var d = window._cajaAdminData;
   if (!d||!d.keys.length) { alert('Sin datos'); return; }
@@ -9338,8 +9336,6 @@ function exportarCajaAdminPDF() {
   w.document.write('</body></html>');
   w.document.close(); setTimeout(function(){ w.print(); }, 600);
 }
-
-/* ── Catálogo de Claves SAT ─────────────────────────────────── */
 var CLAVES_SAT = [
   { clave:'51101500', desc:'Antibióticos' },
   { clave:'51101900', desc:'Medicamentos contra la malaria' },
@@ -9359,7 +9355,6 @@ var CLAVES_SAT = [
   { clave:'51201500', desc:'Inmunosupresores' },
   { clave:'51201800', desc:'Agentes inmunoestimulantes' }
 ];
-
 function filtrarClavesSat(q) {
   var dd = document.getElementById('sat-dropdown');
   if (!dd) return;
@@ -9378,7 +9373,6 @@ function filtrarClavesSat(q) {
   }).join('');
   dd.style.display = 'block';
 }
-
 function seleccionarClaveSat(clave, desc) {
   var inp = document.getElementById('med-clave-sat-input');
   var hid = document.getElementById('med-clave-sat');
@@ -9387,7 +9381,6 @@ function seleccionarClaveSat(clave, desc) {
   if (hid) hid.value = clave;
   if (dd)  dd.style.display = 'none';
 }
-
 function setClaveSatInput(clave) {
   // Used when editing a medicamento to pre-fill the input
   var sat = CLAVES_SAT.find(function(s){ return s.clave === clave; });
@@ -9528,6 +9521,11 @@ const FiscalModule = (function() {
     declaracion:null, ppdIdActivo:null, bufferIng:[], bufferEgr:[]
   };
 
+  // Capturar el marcado estático antes de cargar datos o aceptar entradas.
+  var vistasFiscalesIniciales = Array.from(document.querySelectorAll('#fis-content-view, .fis-modal-overlay'),
+    function(elemento) { return {elemento:elemento, contenido:elemento.innerHTML}; });
+  var remanenteInicial = EMPRESA.saldo_favor_2022_remanente;
+
   function onLogin(perfil) {
     var locked  = document.getElementById('fis-locked-view');
     var content = document.getElementById('fis-content-view');
@@ -9543,6 +9541,15 @@ const FiscalModule = (function() {
   }
 
   function onLogout() {
+    onLogin('');
+    vistasFiscalesIniciales.forEach(function(vista) {
+      vista.elemento.classList.remove('open');
+      vista.elemento.innerHTML = vista.contenido;
+    });
+    window._todasDeclaraciones = [];
+    delete window._ultimoTextoPDF;
+    _bancoData = [];
+    EMPRESA.saldo_favor_2022_remanente = remanenteInicial;
     st = { periodo:'', sucursal:'TODAS', inicializado:false,
            ingresos:[], egresos:[], ppd:[], gastosEsp:[], externos:{},
            declaracion:null, ppdIdActivo:null, bufferIng:[], bufferEgr:[] };
@@ -9569,12 +9576,61 @@ const FiscalModule = (function() {
 
   function cargarDatos() {
     if (!st.periodo) return;
+    var carga = st.cargaDeclaracion = {ingresos:false, gastos:false, historial:false};
+    var aviso = document.getElementById('fis-carga-reporte');
+    var detalle = document.getElementById('fis-detalle-reporte');
+    var fallo = false;
+    function mostrarCarga(error) {
+      fallo = fallo || error;
+      var lista = carga.ingresos && carga.gastos && carga.historial;
+      detalle.hidden = !lista;
+      aviso.hidden = lista;
+      if (lista) {
+        var avisoGuardado = document.getElementById('dec-alrt');
+        avisoGuardado.style.display = 'none';
+        avisoGuardado.textContent = '';
+        var intento = st.declaracionPorCotejar;
+        if (intento && intento.periodo === st.periodo && intento.sucursal === st.sucursal) {
+          var recuperado = st.declaracion?.isr_causado ?? '';
+          function importe(v) {
+            return v === '' ? 'pendiente de captura' : '$' + Number(v).toLocaleString('es-MX',{minimumFractionDigits:2, maximumFractionDigits:20});
+          }
+          var coincide = !!st.declaracion && recuperado === intento.isr_causado;
+          avisoGuardado.textContent = coincide
+            ? 'El ISR recuperado coincide con el intentado: ' + importe(recuperado) + '.'
+            : 'Revisa la edición. ISR intentado: ' + importe(intento.isr_causado) + '. ' +
+              (st.declaracion ? 'ISR recuperado: ' + importe(recuperado) + '.' : 'No se encontró la declaración.');
+          if (st.declaracion) {
+            var etiquetas = {iva_acreditable_sat:'IVA acreditable SAT', iva_retenciones_cargo:'IVA retenciones a cargo',
+              compensacion_aplicada:'Compensación aplicada', remanente_saldo_2022:'Remanente saldo 2022'};
+            for (var campo in etiquetas) {
+              var guardado = st.declaracion[campo] ?? '';
+              if (guardado !== intento[campo]) {
+                avisoGuardado.textContent += ' Revisa ' + etiquetas[campo] + '. Valor intentado: ' +
+                  importe(intento[campo]) + '. Valor recuperado: ' + importe(guardado) + '.';
+              }
+            }
+          }
+          avisoGuardado.style.cssText = 'margin-top:8px;padding:8px 12px;font-size:12px';
+          avisoGuardado.style.display = 'block';
+          delete st.declaracionPorCotejar;
+        }
+      }
+      aviso.textContent = fallo ? 'Carga incompleta. Vuelve a seleccionar la sucursal para reintentar.' : 'Cargando la declaración…';
+    }
+    mostrarCarga(false);
     _get({ accion:'ingresos_cfdi', periodo:st.periodo, sucursal:st.sucursal }, function(e,d) {
       st.ingresos = (d && d.data) ? d.data : [];
+      carga.ingresos = !e && Array.isArray(d && d.data);
+      mostrarCarga(!carga.ingresos);
+      if (!carga.ingresos) return;
       _renderIngresos(); _renderResumen(); _renderReporte();
     });
     _get({ accion:'gastos_fiscales', periodo:st.periodo, sucursal:st.sucursal }, function(e,d) {
       var todos = (d && d.gastos_fiscales) ? d.gastos_fiscales : [];
+      carga.gastos = !e && Array.isArray(d && d.gastos_fiscales);
+      mostrarCarga(!carga.gastos);
+      if (!carga.gastos) return;
       st.egresos = todos.filter(function(g){ return g.estado !== 'pendiente_complemento' && g.estado !== 'cancelada' && g.estado !== 'cancelado'; });
       st.ppd     = todos.filter(function(g){ return g.estado === 'pendiente_complemento'; });
       _renderEgresos(); _renderPPD(); _renderDIOT(); _renderResumen(); _renderReporte();
@@ -9583,20 +9639,26 @@ const FiscalModule = (function() {
       st.gastosEsp = (d && d.data) ? d.data : [];
       _renderDeducciones();
     });
-    _get({ accion:'declaraciones', periodo:st.periodo }, function(e,d) {
-      var decls = (d && d.data) ? d.data : [];
+    _get({ accion:'declaraciones', periodo:st.periodo, sucursal:st.sucursal }, function(e,d) {
+      if (e || !d || !d.ok || !Array.isArray(d.data)) { mostrarCarga(true); return; }
+      var decls = d.data.filter(function(dec){ return dec.periodo === st.periodo && dec.sucursal === st.sucursal; });
+      if (decls.length > 1) { mostrarCarga(true); return; }
       st.declaracion = decls[0] || null;
       if (st.declaracion) {
         st.externos = { isr_nom:st.declaracion.isr_nomina, imss:st.declaracion.imss,
                         prov_ant:st.declaracion.pagos_prov_anteriores, ing_acum:st.declaracion.ingresos_total };
         _cargarDeclaracionEnForm(st.declaracion);
       } else {
+        st.externos = {};
         limpiarDeclaracion();
         var coefEl = document.getElementById('dec-coeficiente');
         if (coefEl && !coefEl.value) coefEl.value = EMPRESA.coeficiente_utilidad || 0.046;
       }
       _renderExternos(); _renderReporte();
-      _cargarTodasDeclaraciones(function(){ _renderTablaAnual(); recalcDeclaracion(); });
+      _cargarTodasDeclaraciones(function(){
+        carga.historial = true;
+        _renderTablaAnual(); recalcDeclaracion(); mostrarCarga(false);
+      }, function(){ mostrarCarga(true); });
     });
   }
 
@@ -9610,12 +9672,14 @@ const FiscalModule = (function() {
 
   function cambiarPeriodo() {
     var sel = document.getElementById('fis-sel-mes');
+    if (sel && st.periodo !== sel.value) descartarAcuseSeleccionAnterior();
     if (sel) st.periodo = sel.value;
     _actualizarVencimiento();
     cargarDatos();
   }
 
   function cambiarSuc(suc, el) {
+    if (st.sucursal !== suc) descartarAcuseSeleccionAnterior();
     st.sucursal = suc;
     document.querySelectorAll('.fis-suc-tab').forEach(function(t){ t.classList.remove('active'); });
     if (el) el.classList.add('active');
@@ -10410,7 +10474,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   /* ── Datos externos ── */
   function abrirModalExternos() {
     var ext = st.externos;
-    var setV = function(id,v){ var el=document.getElementById(id); if(el) el.value=v||''; };
+    var setV = function(id,v){ var el=document.getElementById(id); if(el) el.value=v ?? ''; };
     setV('fis-ext-isr',ext.isr_nom); setV('fis-ext-imss',ext.imss);
     setV('fis-ext-prov',ext.prov_ant); setV('fis-ext-ing-acum',ext.ing_acum);
     abrirModal('fis-modal-ext');
@@ -10449,7 +10513,28 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     if (file) leerPDFAcuse(file);
   }
 
+  var seleccionAcuse = 0;
+  function descartarAcuseSeleccionAnterior() {
+    seleccionAcuse++;
+    delete st.declaracionPorCotejar;
+    delete window._ultimoTextoPDF;
+    document.getElementById('fis-file-acuse').value = '';
+    ['acuse-alrt','dec-alrt'].forEach(function(id) {
+      var aviso = document.getElementById(id);
+      aviso.style.display = 'none';
+      aviso.textContent = '';
+    });
+  }
   function leerPDFAcuse(file) {
+    if (perfilActual !== 'admin') return;
+    var seleccionLectura = ++seleccionAcuse;
+    var sesionLectura = generacionSesionAdmin;
+    function vigente() {
+      return perfilActual === 'admin' && sesionLectura === generacionSesionAdmin && seleccionLectura === seleccionAcuse;
+    }
+    function informarError() {
+      if (vigente()) _acuseAlrt('Error al leer el PDF. Captura los datos manualmente.', 'e');
+    }
     if (!file || !file.name.match(/\.pdf$/i)) {
       _acuseAlrt('Solo se aceptan archivos PDF.', 'e'); return;
     }
@@ -10459,99 +10544,124 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     _acuseAlrt('Leyendo PDF del acuse...', 'i');
 
     var reader = new FileReader();
-    reader.onload = function(ev) {
-      var typedArray = new Uint8Array(ev.target.result);
-      pdfjsLib.getDocument({ data: typedArray }).promise.then(function(pdf) {
-        var textoTotal = '';
-        var promesas = [];
-        for (var i = 1; i <= pdf.numPages; i++) {
-          promesas.push(pdf.getPage(i).then(function(page) {
-            return page.getTextContent().then(function(tc) {
-              return tc.items.map(function(item){ return item.str; }).join(' ');
-            });
-          }));
-        }
-        Promise.all(promesas).then(function(paginas) {
-          textoTotal = paginas.join('\n');
-          console.log('TEXTO PDF:', textoTotal);
-          window._ultimoTextoPDF = textoTotal; _parsearAcuseSAT(textoTotal);
-        });
-      }).catch(function(err) {
-        _acuseAlrt('Error al leer el PDF: ' + err.message + '. Captura los datos manualmente.', 'e');
-      });
+    reader.onerror = informarError;
+    reader.onload = async function(ev) {
+      if (!vigente()) return;
+      try {
+        var pdf = await pdfjsLib.getDocument({ data:new Uint8Array(ev.target.result) }).promise;
+        if (!vigente()) return;
+        var paginas = await Promise.all(Array.from({length:pdf.numPages}, async function(_, indice) {
+          var pagina = await pdf.getPage(indice + 1);
+          if (!vigente()) return '';
+          var contenido = await pagina.getTextContent();
+          return contenido.items.map(function(item){ return item.str; }).join(' ');
+        }));
+        if (!vigente()) return;
+        var textoTotal = paginas.join('\n');
+        window._ultimoTextoPDF = textoTotal;
+        _parsearAcuseSAT(textoTotal);
+      } catch (err) {
+        informarError();
+      }
     };
     reader.readAsArrayBuffer(file);
   }
+
+  function registrarEdicionAcuse(evento) {
+    if (st.camposAcuse) st.camposAcuse.delete(evento.target.id);
+  }
+  document.getElementById('fis-content-view').addEventListener('input', registrarEdicionAcuse);
 
   function _parsearAcuseSAT(texto) {
     var encontrados = {};
 
     // Número de operación — 12 dígitos después de "Número de operación"
-    var mNumOp = texto.match(/N[uú]mero de operaci[oó]n[:\s]+(\d{12})/i);
-    if (mNumOp) encontrados.num_op = mNumOp[1];
+    var folios = new Set(Array.from(texto.matchAll(/N[uú]mero de operaci[oó]n[:\s]+(\d{12})(?!\d)/gi), m => m[1]));
+    if (folios.size > 1) {
+      var guardada = st.declaracion || {};
+      var camposGuardados = {
+        'dec-num-op': 'num_op_declaracion', 'dec-iva-acreditable-sat': 'iva_acreditable_sat',
+        'dec-iva-retenciones': 'iva_retenciones_cargo', 'dec-isr-causado': 'isr_causado',
+        'dec-compensacion': 'compensacion_aplicada', 'dec-remanente': 'remanente_saldo_2022'
+      };
+      for (var id of st.camposAcuse || []) {
+        var valor = guardada[camposGuardados[id]] ?? '';
+        _setDecInput(id, valor);
+        var el = document.getElementById(id);
+        if (el) el.dataset.manualEdit = valor !== '' ? '1' : '';
+      }
+      delete st.camposAcuse;
+      var pagos = guardada.pagos_prov_anteriores;
+      st._provAntSAT = pagos == null || pagos === '' ? undefined : Number(pagos);
+      recalcDeclaracion();
+      _acuseAlrt('El acuse contiene números de operación distintos. Coteja el folio y los importes con el acuse original antes de guardar.', 'w');
+      return;
+    }
+    if (folios.size === 1) encontrados.num_op = folios.values().next().value;
 
      // IVA acreditable — "TOTAL DE IVA ACREDITABLE   2,247"
-    var mIvaAcred = texto.match(/TOTAL\s+DE\s+IVA\s+ACREDITABLE[\r\n\s]+([\d,]+)/i);
-    if (!mIvaAcred) mIvaAcred = texto.match(/TOTAL\s+DE\s+IVA\s+ACREDITABLE\s+([\d,]+)/i);
-    if (!mIvaAcred) mIvaAcred = texto.match(/IVA\s+ACREDITABLE[\r\n\s]+([\d,]+)/i);
+    var mIvaAcred = texto.match(/TOTAL\s+DE\s+IVA\s+ACREDITABLE[\r\n\s]+([\d,.]+)/i);
+    if (!mIvaAcred) mIvaAcred = texto.match(/TOTAL\s+DE\s+IVA\s+ACREDITABLE\s+([\d,.]+)/i);
+    if (!mIvaAcred) mIvaAcred = texto.match(/IVA\s+ACREDITABLE[\r\n\s]+([\d,.]+)/i);
     if (mIvaAcred) encontrados.iva_acreditable = _parseNum(mIvaAcred[1]);
 
     // IVA retenciones — "CANTIDAD A PAGAR   1,600" en sección IVA retenciones
-    var mIvaRet = texto.match(/IVA\s+retenciones[\s\S]{0,1500}?CANTIDAD\s+A\s+PAGAR[\r\n\s]+([\d,]+)/i);
-    if (!mIvaRet) mIvaRet = texto.match(/IVA\s+retenciones[\s\S]{0,1500}?CANTIDAD\s+A\s+PAGAR\s+([\d,]+)/i);
-    if (!mIvaRet) mIvaRet = texto.match(/DETALLE DEL PAGO IVA RETENCIONES[\s\S]{0,800}?CANTIDAD\s+A\s+PAGAR[\r\n\s]+([\d,]+)/i);
+    var mIvaRet = texto.match(/IVA\s+retenciones[\s\S]{0,1500}?CANTIDAD\s+A\s+PAGAR[\r\n\s]+([\d,.]+)/i);
+    if (!mIvaRet) mIvaRet = texto.match(/IVA\s+retenciones[\s\S]{0,1500}?CANTIDAD\s+A\s+PAGAR\s+([\d,.]+)/i);
+    if (!mIvaRet) mIvaRet = texto.match(/DETALLE DEL PAGO IVA RETENCIONES[\s\S]{0,800}?CANTIDAD\s+A\s+PAGAR[\r\n\s]+([\d,.]+)/i);
     if (mIvaRet) encontrados.iva_retenciones = _parseNum(mIvaRet[1]);
 
     // ISR causado — "Impuesto causado" en sección Determinación
-    var mISR = texto.match(/Impuesto causado\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
+    var mISR = texto.match(/Impuesto causado\s+([\d,.]+)/i);
     if (mISR) encontrados.isr_causado = _parseNum(mISR[1]);
 
     // Compensación aplicada — "Saldo a aplicar" en Detalle de Compensaciones
-    var mComp = texto.match(/SALDO A APLICAR\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
-    if (!mComp) mComp = texto.match(/Saldo a aplicar\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
+    var mComp = texto.match(/SALDO A APLICAR\s+([\d,.]+)/i);
+    if (!mComp) mComp = texto.match(/Saldo a aplicar\s+([\d,.]+)/i);
     if (mComp) encontrados.compensacion = _parseNum(mComp[1]);
 
      // Pagos provisionales anteriores — anclar a "PAGOS PROVISIONALES EFECTUADOS" para no confundir con "INGRESOS NOMINALES DE PERIODOS ANTERIORES... SOLO PERIODOS PAGADOS"
-    var mProvAnt = texto.match(/PAGOS PROVISIONALES EFECTUADOS DE PERIODOS ANTERIORES DE DECLARACIONES, SOLO PERIODOS PAGADOS\s+([\d,]+)/i);
+    var mProvAnt = texto.match(/PAGOS PROVISIONALES EFECTUADOS DE PERIODOS ANTERIORES DE DECLARACIONES, SOLO PERIODOS PAGADOS\s+([\d,.]+)/i);
     if (mProvAnt) encontrados.pagos_prov_anteriores = _parseNum(mProvAnt[1]);
 
     // Remanente saldo 2022 — tomar "Remanente actualizado antes de la aplicación"
     // y restarle la compensación para obtener el remanente DESPUÉS de aplicar
-    var mRem = texto.match(/Remanente actualizado antes de la aplicaci[oó]n\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
+    var mRem = texto.match(/Remanente actualizado antes de la aplicaci[oó]n\s+([\d,.]+)/i);
     if (mRem) {
       var remAntes = _parseNum(mRem[1]);
       var compAplicada = encontrados.compensacion || 0;
       encontrados.remanente = remAntes - compAplicada;
     }
 
-    // Aplicar valores encontrados a los campos
     var campos = 0;
-    if (encontrados.num_op) {
-      _setDecInput('dec-num-op', encontrados.num_op); campos++;
-    }
-    if (encontrados.iva_acreditable > 0) {
-      _setDecInput('dec-iva-acreditable-sat', encontrados.iva_acreditable.toFixed(2));
-      document.getElementById('dec-iva-acreditable-sat').dataset.manualEdit = '1';
+    var importados = st.camposAcuse || (st.camposAcuse = new Set());
+    function aplicar(id, valor, fijar) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      if (valor === undefined) {
+        if (importados.delete(id)) {
+          el.value = id === 'dec-num-op' ? (st.declaracion?.num_op_declaracion ?? '') : '';
+          delete el.dataset.manualEdit;
+        }
+        return;
+      }
+      _setDecInput(id, valor);
+      importados.add(id);
+      if (fijar) el.dataset.manualEdit = '1';
       campos++;
     }
-    if (encontrados.iva_retenciones > 0) {
-      _setDecInput('dec-iva-retenciones', encontrados.iva_retenciones.toFixed(2));
-      document.getElementById('dec-iva-retenciones').dataset.manualEdit = '1';
-      campos++;
+    aplicar('dec-num-op', encontrados.num_op);
+    function importe(id, valor, fijar) {
+      aplicar(id, Number.isFinite(valor) && valor >= 0 ? valor.toFixed(2) : undefined, fijar);
     }
-    if (encontrados.isr_causado > 0) {
-      _setDecInput('dec-isr-causado', encontrados.isr_causado.toFixed(2)); campos++;
-    }
-    if (encontrados.compensacion > 0) {
-      _setDecInput('dec-compensacion', encontrados.compensacion.toFixed(2)); campos++;
-    }
-    if (encontrados.pagos_prov_anteriores > 0) {
+    importe('dec-iva-acreditable-sat', encontrados.iva_acreditable, true);
+    importe('dec-iva-retenciones', encontrados.iva_retenciones, true);
+    importe('dec-isr-causado', encontrados.isr_causado);
+    importe('dec-compensacion', encontrados.compensacion);
+    importe('dec-remanente', encontrados.remanente, true);
+    delete st._provAntSAT;
+    if (Number.isFinite(encontrados.pagos_prov_anteriores)) {
       st._provAntSAT = encontrados.pagos_prov_anteriores;
-      campos++;
-    }
-    if (encontrados.remanente > 0) {
-      var remEl = document.getElementById('dec-remanente');
-      if (remEl) { remEl.value = encontrados.remanente.toFixed(2); remEl.dataset.manualEdit = '1'; }
       campos++;
     }
 
@@ -10567,7 +10677,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
   function _parseNum(str) {
-    return parseFloat(String(str).replace(/,/g,'')) || 0;
+    return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(str) ? Number(str.replace(/,/g,'')) : NaN;
   }
 
   function _acuseAlrt(msg, tipo) {
@@ -10585,7 +10695,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   function _mxn(v){ return '$'+(Math.abs(v)||0).toLocaleString('es-MX',{minimumFractionDigits:2}); }
 
   function _getDecInput(id){ var el=document.getElementById(id); return el?_n(el.value):0; }
-  function _setDecInput(id,v){ var el=document.getElementById(id); if(el) el.value=v||''; }
+  function _setDecInput(id,v){ var el=document.getElementById(id); if(el) el.value=v ?? ''; }
   function _setDecSpan(id,v,cls){
     var el=document.getElementById(id); if(!el) return;
     el.textContent=v;
@@ -10602,16 +10712,12 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
 
     // ── Pre-llenar remanente saldo 2022 ──────────────────────────
     var remEl = document.getElementById('dec-remanente');
-    if (remEl && !remEl.dataset.manualEdit && !remEl.value) {
+    if (remEl && !remEl.dataset.manualEdit && !remEl.value &&
+        (!st.cargaDeclaracion || st.cargaDeclaracion.historial)) {
       // Buscar el remanente de la declaración del mes anterior
       var remAuto = _calcRemanenteSaldo2022(st.periodo);
-      if (remAuto > 0) {
+      if (Number.isFinite(remAuto) && remAuto >= 0) {
         remEl.value = remAuto.toFixed(2);
-        var remHintEl = document.getElementById('dec-remanente-hint');
-        if (remHintEl) {
-          remHintEl.textContent = '↑ Del mes anterior';
-          remHintEl.style.color = 'var(--green)';
-        }
       }
     }
     if (remEl && !remEl._remListenerAdded) {
@@ -10621,24 +10727,30 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
 
     // IVA resultado
     var ivaSaldoFavor = ivaAcredSAT - ivaReten;
-    if (ivaAcredSAT > 0 || ivaReten > 0) {
+    function tieneImporte(id) {
+      var campo = document.getElementById(id);
+      return campo && campo.value !== '' && Number.isFinite(Number(campo.value));
+    }
+    if (tieneImporte('dec-iva-acreditable-sat') || tieneImporte('dec-iva-retenciones')) {
       _setDecSpan('dec-iva-resultado',
-        ivaSaldoFavor >= 0 ? _mxn(ivaSaldoFavor)+' a favor' : _mxn(Math.abs(ivaSaldoFavor))+' a pagar',
+        ivaSaldoFavor === 0 ? '$0.00' : ivaSaldoFavor > 0 ? _mxn(ivaSaldoFavor)+' a favor' : _mxn(Math.abs(ivaSaldoFavor))+' a pagar',
         ivaSaldoFavor >= 0 ? 'fsv-pos' : 'fsv-warn');
+    } else {
+      _setDecSpan('dec-iva-resultado', '—', 'fis-sum-val');
     }
 
     // ISR — calcular acumulado sumando declaraciones anteriores del año
     var ingAcum = _calcIngresosAcumulados(st.periodo);
     var utilidad = ingAcum * coef;
     var isrCalc  = utilidad * 0.30;
-    var provAnt = (st._provAntSAT > 0 ? st._provAntSAT : null) || _calcPagosProvisionalesAnteriores(st.periodo);
+    var provAnt = st._provAntSAT ?? _calcPagosProvisionalesAnteriores(st.periodo);
 
     _setDecSpan('dec-ing-acum', _mxn(ingAcum));
     _setDecSpan('dec-utilidad', _mxn(utilidad));
     _setDecSpan('dec-isr-causado-calc', _mxn(isrCalc));
     _setDecSpan('dec-prov-ant', _mxn(provAnt), 'fsv-neg');
 
-    var isrUsado = isrCausado > 0 ? isrCausado : isrCalc;
+    var isrUsado = tieneImporte('dec-isr-causado') ? isrCausado : isrCalc;
     var isrCargo = Math.max(0, isrUsado - provAnt);
     var isrPagar = Math.max(0, isrCargo - compensacion);
 
@@ -10649,23 +10761,27 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
   function _calcRemanenteSaldo2022(periodoActual) {
-    // Busca la declaración presentada más reciente anterior al período actual
-    // y devuelve su remanente. Si no hay ninguna, devuelve el remanente de EMPRESA.
-    if (!window._todasDeclaraciones || !window._todasDeclaraciones.length) {
-      return EMPRESA.saldo_favor_2022_remanente;
-    }
+    return _referenciaRemanente(periodoActual).importe;
+  }
+
+  function _referenciaRemanente(periodoActual) {
+    // El saldo inicial de empresa corresponde únicamente a la vista consolidada.
     var year = periodoActual ? periodoActual.substring(0,4) : '';
-    var previas = window._todasDeclaraciones.filter(function(d){
-      return d.periodo < periodoActual &&
+    var previas = (window._todasDeclaraciones || []).filter(function(d){
+      return d.sucursal === st.sucursal && d.periodo < periodoActual &&
              d.periodo.substring(0,4) === year &&
              d.estado === 'presentada' &&
-             _n(d.remanente_saldo_2022) > 0;
+             d.remanente_saldo_2022 != null &&
+             String(d.remanente_saldo_2022).trim() !== '' &&
+             Number.isFinite(Number(d.remanente_saldo_2022)) && Number(d.remanente_saldo_2022) >= 0;
     }).sort(function(a,b){ return b.periodo.localeCompare(a.periodo); });
 
     if (previas.length) {
-      return _n(previas[0].remanente_saldo_2022);
+      return {importe:_n(previas[0].remanente_saldo_2022),
+        origen:'Sugerido según declaración presentada de ' + st.sucursal + ' en ' + previas[0].periodo};
     }
-    return EMPRESA.saldo_favor_2022_remanente;
+    if (st.sucursal === 'TODAS') return {importe:remanenteInicial, origen:'Sugerido según saldo inicial de empresa'};
+    return {importe:null, origen:'Sin antecedente propio para el período'};
   }
 
   function _calcIngresosAcumulados(periodoActual) {
@@ -10699,28 +10815,36 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     return total;
   }
 
-  function _cargarTodasDeclaraciones(cb) {
-    _get({ accion:'declaraciones' }, function(e,d){
-      window._todasDeclaraciones = (d && d.data) ? d.data : [];
+  function _cargarTodasDeclaraciones(cb, alFallar) {
+    _get({ accion:'declaraciones', sucursal:st.sucursal }, function(e,d){
+      if (e || !d || !d.ok || !Array.isArray(d.data)) { if (alFallar) alFallar(); return; }
+      window._todasDeclaraciones = d.data.filter(function(dec){ return dec.sucursal === st.sucursal; });
       if (cb) cb();
     });
   }
 
   function _cargarDeclaracionEnForm(dec) {
     if (!dec) return;
+    delete st.camposAcuse;
+    delete st._provAntSAT;
+    if (dec.pagos_prov_anteriores != null && dec.pagos_prov_anteriores !== '') {
+      st._provAntSAT = Number(dec.pagos_prov_anteriores);
+    }
     _setDecInput('dec-iva-acreditable-sat', dec.iva_acreditable_sat);
     var retEl = document.getElementById('dec-iva-retenciones');
     if (retEl) {
-      retEl.value = dec.iva_retenciones_cargo || '';
-      retEl.dataset.manualEdit = dec.iva_retenciones_cargo ? '1' : '';
+      retEl.value = dec.iva_retenciones_cargo ?? '';
+      retEl.dataset.manualEdit = retEl.value !== '' ? '1' : '';
     }
     _setDecInput('dec-coeficiente',         dec.coeficiente_utilidad || EMPRESA.coeficiente_utilidad || 0.046);
     _setDecInput('dec-isr-causado',         dec.isr_causado);
     _setDecInput('dec-compensacion',        dec.compensacion_aplicada);
     _setDecInput('dec-remanente',           dec.remanente_saldo_2022);
     _setDecInput('dec-num-op',              dec.num_op_declaracion);
+    var avisoFolio = document.getElementById('dec-folio-cotejo');
+    if (avisoFolio) avisoFolio.hidden = !dec.folio_requiere_cotejo_por_tipo;
     var notasEl = document.getElementById('fis-notas-contador');
-    if (notasEl && dec.notas) notasEl.value = dec.notas;
+    if (notasEl) notasEl.value = dec.notas || '';
     recalcDeclaracion();
   }
 
@@ -10782,6 +10906,10 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
   function limpiarDeclaracion() {
+    var avisoFolio = document.getElementById('dec-folio-cotejo');
+    if (avisoFolio) avisoFolio.hidden = true;
+    delete st.camposAcuse;
+    delete st._provAntSAT;
     ['dec-iva-acreditable-sat','dec-iva-retenciones','dec-coeficiente',
      'dec-isr-causado','dec-compensacion','dec-remanente','dec-num-op'].forEach(function(id){
       var el=document.getElementById(id);
@@ -10799,27 +10927,39 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
   function guardarDeclaracion() {
+    var carga = st.cargaDeclaracion;
+    if (carga && !(carga.ingresos && carga.gastos && carga.historial)) {
+      alert('Espera a que termine la carga de la sucursal. Si persiste, vuelve a seleccionar el período.');
+      return;
+    }
     var totIng   = st.ingresos.reduce(function(s,i){ return s+_n(i.total); },0);
     var ivaAcredBruto = st.egresos.reduce(function(s,g){ return s+_n(g.iva); },0);
     var ivaPue   = st.egresos.filter(function(g){ return g.metodo_pago==='PUE'; }).reduce(function(s,g){ return s+_n(g.iva); },0);
     var ivaPpd   = st.egresos.filter(function(g){ return g.metodo_pago==='PPD'; }).reduce(function(s,g){ return s+_n(g.iva); },0);
-    var ivaAcredSAT  = _getDecInput('dec-iva-acreditable-sat');
-    var ivaReten     = _getDecInput('dec-iva-retenciones');
+    function importeOpcional(id) {
+      var campo = document.getElementById(id);
+      return campo && campo.value !== '' ? _getDecInput(id) : '';
+    }
+    var ivaAcredSAT  = importeOpcional('dec-iva-acreditable-sat');
+    var ivaReten     = importeOpcional('dec-iva-retenciones');
     var coef         = _getDecInput('dec-coeficiente') || EMPRESA.coeficiente_utilidad || 0.046;
-    var isrCausado   = _getDecInput('dec-isr-causado');
-    var compensacion = _getDecInput('dec-compensacion');
-    var remanente    = _getDecInput('dec-remanente');
+    var isrCausado   = importeOpcional('dec-isr-causado');
+    var compensacion = importeOpcional('dec-compensacion');
+    var remanente    = importeOpcional('dec-remanente');
     var notas        = (document.getElementById('fis-notas-contador')||{}).value||'';
     var numOp        = (document.getElementById('dec-num-op')||{}).value||'';
-    var provAnt = _getDecInput('dec-pagos-prov-ant') || _calcPagosProvisionalesAnteriores(st.periodo);
-    var isrCargo     = Math.max(0, isrCausado - provAnt);
+    var conservarFolio = st.declaracion && st.declaracion.folio_requiere_cotejo_por_tipo &&
+      numOp === st.declaracion.num_op_declaracion;
+    var provAnt = st._provAntSAT ?? _calcPagosProvisionalesAnteriores(st.periodo);
+    var isrUsado = isrCausado === '' ? _calcIngresosAcumulados(st.periodo) * coef * 0.30 : isrCausado;
+    var isrCargo     = Math.max(0, isrUsado - provAnt);
     var isrPagar     = Math.max(0, isrCargo - compensacion);
 
     var payload = {
       accion:                st.declaracion ? 'actualizar_declaracion' : 'guardar_declaracion',
       periodo:               st.periodo,
       sucursal:              st.sucursal||'TODAS',
-      estado:                numOp ? 'presentada' : 'borrador',
+      estado:                conservarFolio ? st.declaracion.estado : (numOp ? 'presentada' : 'borrador'),
       // Datos del sistema
       ingresos_total:        totIng,
       iva_trasladado:        0,  // medicamentos exentos
@@ -10839,21 +10979,25 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
       remanente_saldo_2022:  remanente,
       isr_a_pagar:           isrPagar,
       coeficiente_utilidad:  coef,
-      num_op_declaracion:    numOp,
       notas:                 notas
     };
+    if (!conservarFolio) payload.num_op_declaracion = numOp;
 
     var alrt = document.getElementById('dec-alrt');
+    delete st.declaracionPorCotejar;
     apiPostViaJSONP(payload, function(e,d){
+      if (st.cargaDeclaracion !== carga) return;
       if (!e && d && d.ok) {
-        st.declaracion = payload;
+        st.declaracion = Object.assign({}, payload, {num_op_declaracion:numOp, folio_requiere_cotejo_por_tipo:!!conservarFolio});
+        var avisoFolio = document.getElementById('dec-folio-cotejo');
+        if (avisoFolio) avisoFolio.hidden = !conservarFolio;
         // Actualizar remanente en memoria si la declaración quedó presentada
-        if (numOp && remanente > 0) {
+        if (numOp && Number.isFinite(remanente) && remanente >= 0) {
           EMPRESA.saldo_favor_2022_remanente = remanente;
         }
         alrt.style.display='block';
         alrt.style.cssText='display:block;padding:8px 12px;border-radius:var(--radius-sm);font-size:12px;background:rgba(16,185,129,.12);color:#6ee7b7;margin-top:8px';
-        alrt.textContent = numOp
+        alrt.textContent = payload.estado === 'presentada'
           ? 'Declaración '+st.periodo+' guardada como PRESENTADA (N° op: '+numOp+')'
           : 'Borrador guardado para '+st.periodo;
         // Refrescar todas las declaraciones y tabla anual
@@ -10861,6 +11005,9 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
       } else {
         alrt.style.display='block';
         alrt.style.cssText='display:block;padding:8px 12px;border-radius:var(--radius-sm);font-size:12px;background:rgba(239,68,68,.12);color:#fca5a5;margin-top:8px';
+        if (e) st.declaracionPorCotejar = {periodo:payload.periodo,sucursal:payload.sucursal,
+          isr_causado:isrCausado,iva_acreditable_sat:ivaAcredSAT,iva_retenciones_cargo:ivaReten,
+          compensacion_aplicada:compensacion,remanente_saldo_2022:remanente};
         alrt.textContent = 'Error: '+(e ? e.message : JSON.stringify(d));
       }
     });
@@ -10978,6 +11125,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
 
     // Hoja 5: Resumen declaración
     var dec = st.declaracion;
+    var referencia = dec ? null : _referenciaRemanente(st.periodo);
     var totIng = st.ingresos.reduce(function(s,i){return s+_n(i.total);},0);
     var ivaAcred = st.egresos.reduce(function(s,g){return s+_n(g.iva);},0);
     var dataDec = [
@@ -11000,12 +11148,13 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
       ['IVA bruto en egresos', ivaAcred],
       [''],
       ['DATOS DE DECLARACIÓN SAT',''],
-      ['IVA acreditable efectivo (SAT)', dec ? _n(dec.iva_acreditable_sat) : 'Pendiente captura'],
-      ['IVA retenciones a cargo', dec ? _n(dec.iva_retenciones_cargo) : 'Pendiente captura'],
+      ['IVA acreditable efectivo (SAT)', importeCapturado(dec?.iva_acreditable_sat)],
+      ['IVA retenciones a cargo', importeCapturado(dec?.iva_retenciones_cargo)],
       ['Coeficiente de utilidad', dec ? _n(dec.coeficiente_utilidad) : EMPRESA.coeficiente_utilidad],
-      ['ISR causado acumulado', dec ? _n(dec.isr_causado) : 'Pendiente captura'],
-      ['Compensación saldo 2022 aplicada', dec ? _n(dec.compensacion_aplicada) : 'Pendiente captura'],
-      ['Remanente saldo 2022', dec ? _n(dec.remanente_saldo_2022) : EMPRESA.saldo_favor_2022_remanente],
+      ['ISR causado acumulado', importeCapturado(dec?.isr_causado)],
+      ['Compensación saldo 2022 aplicada', importeCapturado(dec?.compensacion_aplicada)],
+      dec ? ['Remanente saldo 2022', importeCapturado(dec.remanente_saldo_2022)]
+          : ['Remanente saldo 2022', importeCapturado(referencia.importe), referencia.origen],
       ['ISR a pagar en efectivo', dec ? _n(dec.isr_a_pagar) : 'Pendiente captura'],
       ['N° de operación SAT', dec ? (dec.num_op_declaracion||'Pendiente') : 'Pendiente'],
       ['Estado', dec ? (dec.estado||'borrador') : 'Sin declaración guardada'],
@@ -11015,6 +11164,12 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dataDec), '5_Resumen_Declaracion');
 
     return wb;
+  }
+
+  function importeCapturado(valor) {
+    if (valor == null || String(valor).trim() === '') return 'Pendiente captura';
+    var numero = Number(valor);
+    return Number.isFinite(numero) ? numero : 'Pendiente captura';
   }
 
   function _buildDIOTtxt() {
@@ -11035,6 +11190,12 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
   function _buildResumenTxt() {
+    function monedaCapturada(valor) {
+      var importe = importeCapturado(valor);
+      return typeof importe === 'number'
+        ? '$' + importe.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})
+        : importe;
+    }
     var dec    = st.declaracion;
     var totIng = st.ingresos.reduce(function(s,i){return s+_n(i.total);},0);
     var ivaAcred = st.egresos.reduce(function(s,g){return s+_n(g.iva);},0);
@@ -11065,18 +11226,20 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     ];
     if (dec) {
       lineas = lineas.concat([
-        '  IVA acreditable real:   $' + _n(dec.iva_acreditable_sat).toLocaleString('es-MX',{minimumFractionDigits:2}),
-        '  IVA retenciones cargo:  $' + _n(dec.iva_retenciones_cargo).toLocaleString('es-MX',{minimumFractionDigits:2}),
+        '  IVA acreditable real:   ' + monedaCapturada(dec.iva_acreditable_sat),
+        '  IVA retenciones cargo:  ' + monedaCapturada(dec.iva_retenciones_cargo),
         '  Coeficiente utilidad:   ' + _n(dec.coeficiente_utilidad),
-        '  ISR causado acumulado:  $' + _n(dec.isr_causado).toLocaleString('es-MX',{minimumFractionDigits:2}),
-        '  Compensación 2022:      $' + _n(dec.compensacion_aplicada).toLocaleString('es-MX',{minimumFractionDigits:2}),
-        '  Remanente saldo 2022:   $' + _n(dec.remanente_saldo_2022).toLocaleString('es-MX',{minimumFractionDigits:2}),
+        '  ISR causado acumulado:  ' + monedaCapturada(dec.isr_causado),
+        '  Compensación 2022:      ' + monedaCapturada(dec.compensacion_aplicada),
+        '  Remanente saldo 2022:   ' + monedaCapturada(dec.remanente_saldo_2022),
         '  ISR a pagar:            $' + _n(dec.isr_a_pagar).toLocaleString('es-MX',{minimumFractionDigits:2}),
         '  N° operación SAT:       ' + (dec.num_op_declaracion||'Pendiente'),
         '  Estado:                 ' + (dec.estado==='presentada'?'PRESENTADA':'Borrador'),
       ]);
     } else {
       lineas.push('  Declaración pendiente de captura en el sistema.');
+      var referencia = _referenciaRemanente(st.periodo);
+      lineas.push('  Remanente saldo 2022:   ' + monedaCapturada(referencia.importe), '  ' + referencia.origen);
     }
     if (st.ppd.length) {
       lineas = lineas.concat([
@@ -11492,7 +11655,10 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   }
 
     function filtrarBanco(val) { _renderBanco(val); }
-    function _get(params, cb) {
+  function _get(params, cb) {
+    if (perfilActual !== 'admin') return;
+    var sesionSolicitud = generacionSesionAdmin;
+    var cargaSolicitud = st.cargaDeclaracion;
     var accion = params.accion;
     var qs = Object.keys(params)
       .filter(function(k){ return k !== 'accion'; })
@@ -11500,27 +11666,22 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
       .join('&');
     var url = API_URL + '?accion=' + accion + (qs ? '&' + qs : '');
     var cbName = '_fis_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-    var timeout = setTimeout(function() {
-      delete window[cbName];
-      var sc = document.getElementById('sc_' + cbName);
-      if (sc) sc.remove();
-      cb(new Error('Timeout'), null);
-    }, 30000);
-    window[cbName] = function(data) {
+    var finalizada = false;
+    function terminar(error, data) {
+      if (finalizada) return;
+      finalizada = true;
       clearTimeout(timeout);
       delete window[cbName];
-      var sc = document.getElementById('sc_' + cbName);
-      if (sc) sc.remove();
-      cb(null, data);
-    };
+      s.remove();
+      if (perfilActual === 'admin' && sesionSolicitud === generacionSesionAdmin && cargaSolicitud === st.cargaDeclaracion) cb(error, data);
+    }
+    var timeout = setTimeout(function() { terminar(new Error('Timeout'), null); }, 30000);
+    window[cbName] = function(data) { terminar(null, data); };
     var s = document.createElement('script');
     s.id = 'sc_' + cbName;
     s.src = authUrl(url + '&callback=' + cbName, 'admin');
     s.onerror = function() {
-      clearTimeout(timeout);
-      delete window[cbName];
-      s.remove();
-      cb(new Error('Error de red'), null);
+      terminar(new Error('Error de red'), null);
     };
     document.head.appendChild(s);
   }
@@ -11548,21 +11709,17 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     guardarDeclaracion:guardarDeclaracion, recalcDeclaracion:recalcDeclaracion
   };
 })();
-
 var FIS = FiscalModule;
 </script>
 
 <!-- ═══════════════════════════ INTELIGENCIA DE NEGOCIO ════════════════════════════ -->
 <script>
-/* ── PALETA ────────────────────────────────────────────────── */
 var BI_COLORS = {
   ventas:'#2b7fd4', compras:'#64748b', margen:'#2b7fd4',
   ticket:'#60a5fa', tendencia:'rgba(148,163,184,.65)', grid:'rgba(148,163,184,.08)', text:'rgba(226,232,240,.72)'
 };
 var _biCharts = {};
 var MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-
-/* ── INICIALIZAR ─────────────────────────────────────────── */
 function initBI() {
   var syncEl = document.getElementById('sync-status');
   var syncOk = syncEl && syncEl.classList.contains('sync-ok');
@@ -11614,8 +11771,6 @@ function initBI() {
   }
   renderBI();
 }
-
-/* ── RENDER PRINCIPAL ─────────────────────────────────────── */
 function renderBI() {
   var sel = document.getElementById('bi-anio');
   var sucSel = document.getElementById('bi-suc');
@@ -11687,9 +11842,6 @@ function renderBI() {
   _biTopUds(vAnio);
   _biTopFreq(vAnio);
 }
-
-
-/* ── Franja horaria ─────────────────────────────────────────── */
 function _parsearHora(horaRaw) {
   // Maneja: "14:30", "14:30:00", "2:30 PM", "2:30 p. m.", objeto Date serializado, número decimal de día
   if (!horaRaw) return -1;
@@ -11718,9 +11870,6 @@ function _parsearHora(horaRaw) {
 
   return -1;
 }
-
-
-/* ── Top 10 más vendidos por unidades ──────────────────────── */
 function _biTopUds(vAnio) {
   var medUds = {};
   vAnio.forEach(function(v) {
@@ -11769,8 +11918,6 @@ function _biTopUds(vAnio) {
     }
   });
 }
-
-/* ── Top 10 más frecuentes por tickets ─────────────────────── */
 function _biTopFreq(vAnio) {
   var medFreq = {};
   vAnio.forEach(function(v) {
@@ -11821,7 +11968,6 @@ function _biTopFreq(vAnio) {
     }
   });
 }
-
 function _biChartFranja(vAnio) {
   var labels = ['6-8h','8-10h','10-12h','12-14h','14-16h','16-18h','18-20h','20-22h','Otras'];
   var counts = new Array(labels.length).fill(0);
@@ -11870,8 +12016,6 @@ function _biChartFranja(vAnio) {
     }
   });
 }
-
-/* ── Estacionalidad histórica por mes ──────────────────────── */
 function _biChartEstacional() {
   var MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   var sumaTickets  = new Array(12).fill(0);
@@ -11955,8 +12099,6 @@ function _biChartEstacional() {
     }
   });
 }
-
-/* ── KPIs superiores ─────────────────────────────────────── */
 function _renderBIKpis(ventasMes, comprasMes, margenMes, cuentaMes) {
   var totalVentas  = ventasMes.reduce(function(s,v){return s+v;},0);
   var totalCompras = comprasMes.reduce(function(s,v){return s+v;},0);
@@ -11980,8 +12122,6 @@ function _renderBIKpis(ventasMes, comprasMes, margenMes, cuentaMes) {
       '<div class="bi-kpi-value">'+k.val+'</div><div class="bi-kpi-sub">'+k.sub+'</div></div>';
   }).join('');
 }
-
-/* ── GRÁFICA BARRAS + TENDENCIA ──────────────────────────── */
 function _biBarTend(id, data, color, label) {
   var ctx = document.getElementById(id);
   if (!ctx) return;
@@ -12017,8 +12157,6 @@ function _biBarTend(id, data, color, label) {
     }
   });
 }
-
-/* ── TOP 10 MEDICAMENTOS ─────────────────────────────────── */
 function _biTopMeds(vAnio) {
   var mapa = {};
   vAnio.forEach(function(v){
@@ -12054,9 +12192,6 @@ function _biTopMeds(vAnio) {
     }
   });
 }
-
-/* ── VENTAS MTY vs SLP ───────────────────────────────────── */
-/* ── VENTAS POR DÍA DE LA SEMANA ─────────────────────────── */
 function _biDiaSemana(vAnio) {
   var dias = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   var totDia = new Array(7).fill(0);
@@ -12096,7 +12231,6 @@ function _biDiaSemana(vAnio) {
     }
   });
 }
-/* ── Ventas por semana del mes ──────────────────────────────── */
 function _biChartSemanaMes(vAnio) {
   var ctx = document.getElementById('bi-chart-semana-mes');
   if (!ctx) return;
@@ -12202,8 +12336,6 @@ function _biChartSemanaMes(vAnio) {
     }
   });
 }
-
-/* ── TABLA RESUMEN MENSUAL ───────────────────────────────── */
 function _biTablaResumen(ventasMes, comprasMes, margenMes, cuentaMes, ticketsMes) {
   var tbody = document.getElementById('bi-tabla-body');
   var tfoot = document.getElementById('bi-tabla-foot');
@@ -12247,8 +12379,6 @@ function _biTablaResumen(ventasMes, comprasMes, margenMes, cuentaMes, ticketsMes
     '<td style="'+PF+SF+'">$'+_biMxn(tkTot>0?tvTot/tkTot:0)+'</td>'+
     '<td style="'+PF+'"></td></tr>';
 }
-
-/* ── EXPORTAR EXCEL ──────────────────────────────────────── */
 function exportBIExcel() {
   if (typeof XLSX === 'undefined') { alert('SheetJS no disponible'); return; }
   var anio = document.getElementById('bi-anio').value;
@@ -12266,8 +12396,6 @@ function exportBIExcel() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Resumen '+anio);
   XLSX.writeFile(wb, 'Solmedix_BI_'+anio+'.xlsx');
 }
-
-/* ── HELPERS ─────────────────────────────────────────────── */
 function _biMxn(v) {
   return (Math.round(Number(v)||0)).toLocaleString('es-MX');
 }
@@ -12467,4 +12595,3 @@ input[readonly],textarea[readonly]{background:var(--surface-1)!important;color:v
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
 </style>
-
