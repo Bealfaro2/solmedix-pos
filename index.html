@@ -2499,6 +2499,9 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
 function finalizarVentaConfirmada(pendiente, resVenta){
   if(!pendiente || pendiente.finalizada) return;
   pendiente.finalizada=true;
+  // La venta ya está confirmada por el servidor: se retira el bloqueo local antes de cualquier
+  // paso de pantalla o impresión, para que una falla o un cierre de pestaña no lo deje puesto.
+  if(!pendiente.ctx.pedidoSnapshot) liberarReferenciaVentaLocal(pendiente);
 
   var ctx=pendiente.ctx;
   var folio=Number(resVenta.folio);
@@ -2714,8 +2717,54 @@ function comprobarRevisionStockLocal(){
     var btn=document.getElementById('btn-guardar');
     if(btn){btn.disabled=true;btn.textContent='Venta pendiente de revisión';}
     setSyncStatus('err','Revisión pendiente'+(revisionStockLocalReferencia?' · '+revisionStockLocalReferencia:': no se pudo verificar el aviso local'));
+    montarConsultaRevisionStockLocal();
   }
   return revisionStockLocalBloqueada;
+}
+// Consulta la operación retenida por revisión de stock. Sólo retira el aviso local cuando el
+// servidor confirma que la operación terminó (venta registrada o fallida sin efectos); nunca
+// ajusta inventario. Si no puede confirmarlo, conserva el bloqueo y dice la causa.
+function montarConsultaRevisionStockLocal(){
+  if(document.getElementById('revision-stock-local'))return;
+  var anchor=document.getElementById('btn-guardar');if(!anchor)return;
+  var box=document.createElement('div');box.id='revision-stock-local';
+  var text=document.createElement('p');text.textContent='Venta retenida por revisión de inventario. No vuelvas a cobrar.';
+  var button=document.createElement('button');button.type='button';button.textContent='Consultar revisión';
+  button.onclick=function(){
+    var raw=null;try{raw=localStorage.getItem(revisionStockLocalClave);}catch(e){}
+    var ref=revisionStockLocalReferencia,token=tokenConciliacionVigenteLocal();
+    if(raw===null){window.location.reload();return;}
+    if(!ref){text.textContent='El aviso local de revisión está dañado y no se puede consultar. Pide a Admin revisar la venta e inventario. El bloqueo se conserva.';return;}
+    if(!token){text.textContent='Tu sesión venció o no has iniciado sesión. Inicia sesión y vuelve a consultar. El bloqueo se conserva.';return;}
+    button.disabled=true;text.textContent='Consultando la revisión; el bloqueo se conserva.';
+    var done=false;
+    var timer=setTimeout(function(){if(done)return;done=true;button.disabled=false;text.textContent='El servidor no respondió en 20 segundos (puede estar ocupado). El bloqueo se conserva; consulta de nuevo en un momento.';},20000);
+    consultarOperacionVenta(ref,function(err,res){
+      if(done)return;done=true;clearTimeout(timer);button.disabled=false;
+      if(err){text.textContent='Sin conexión con el servidor ('+(err.message||'error de red')+'). El bloqueo se conserva.';return;}
+      if(tokenConciliacionVigenteLocal()!==token){text.textContent='Tu sesión cambió o venció durante la consulta. Inicia sesión y consulta de nuevo. El bloqueo se conserva.';return;}
+      var actual=null;try{actual=localStorage.getItem(revisionStockLocalClave);}catch(e){}
+      if(actual!==raw){text.textContent='El aviso local cambió durante la consulta (¿otra pestaña del POS?). Recarga la página y consulta de nuevo.';return;}
+      if(!res||res.ok!==true){
+        text.textContent=res&&res.codigo==='SESION_INVALIDA'?'El servidor no aceptó la sesión (vencida o inválida). Inicia sesión de nuevo y consulta. El bloqueo se conserva.':
+          'El servidor no pudo consultar la operación ('+((res&&(res.codigo||res.error))||'respuesta vacía')+'). El bloqueo se conserva.';
+        return;
+      }
+      if(res.operation_id!==ref){text.textContent='La respuesta no corresponde a esta operación. El bloqueo se conserva.';return;}
+      var resuelta=res.encontrado===true && ((res.estado==='COMPLETED' && res.venta_registrada===true) || res.estado==='FAILED');
+      if(!resuelta){
+        text.textContent=res.encontrado===false?'El servidor no tiene registrada esta operación ('+ref+'). Pide a Admin revisar la venta e inventario. El bloqueo se conserva.':
+          'La operación sigue sin resolver en el servidor (estado '+String(res.estado||'desconocido')+'). Pide a Admin revisar la venta e inventario. El bloqueo se conserva.';
+        return;
+      }
+      try{
+        localStorage.removeItem(revisionStockLocalClave);
+        if(localStorage.getItem(revisionStockLocalClave)!==null)throw Error('verify');
+      }catch(e){text.textContent='No se pudo retirar el aviso local. El bloqueo se conserva.';return;}
+      window.location.reload();
+    });
+  };
+  box.appendChild(text);box.appendChild(button);anchor.insertAdjacentElement('afterend',box);
 }
 function persistirRevisionStockLocal(pendiente){
   revisionStockLocalBloqueada=true;
@@ -3008,14 +3057,23 @@ function montarReferenciaVentaLocal(){
     lookupVersion++;lookup.hidden=true;search.hidden=true;verified=null;closeReview.hidden=true;
     candidate=null;retry.hidden=true;
     var r=leerReferenciaVentaLocal(),token=tokenConciliacionVigenteLocal();
-    if(ventaReferenciaError||!r||!token){text.textContent='No se puede consultar: revisa la sesión y la referencia local. El bloqueo se conserva.';return;}
+    if(ventaReferenciaError||!r){text.textContent='No se pudo leer la referencia local de la venta en este navegador. El bloqueo se conserva.';return;}
+    if(!token){text.textContent='Tu sesión venció o no has iniciado sesión. Inicia sesión y vuelve a consultar. El bloqueo se conserva.';return;}
     button.disabled=true;text.textContent='Consultando estado; el bloqueo se conserva.';
     var done=false;
-    var timer=setTimeout(function(){if(done)return;done=true;button.disabled=false;text.textContent='Sin respuesta. El bloqueo se conserva.';},5000);
+    var timer=setTimeout(function(){if(done)return;done=true;button.disabled=false;text.textContent='El servidor no respondió en 20 segundos (puede estar ocupado). El bloqueo se conserva; consulta de nuevo en un momento.';},20000);
     consultarOperacionVenta(r.operationId,function(err,res){
       if(done)return;done=true;clearTimeout(timer);button.disabled=false;
       var now=leerReferenciaVentaLocal();
-      if(ventaReferenciaError||!now||now.operationId!==r.operationId||tokenConciliacionVigenteLocal()!==token){text.textContent='La sesión o referencia cambió. El bloqueo se conserva.';return;}
+      if(err){text.textContent='Sin conexión con el servidor ('+(err.message||'error de red')+'). El bloqueo se conserva.';return;}
+      if(ventaReferenciaError){text.textContent='No se pudo leer la referencia local de la venta en este navegador. El bloqueo se conserva.';return;}
+      if(!now||now.operationId!==r.operationId){text.textContent='La referencia local cambió durante la consulta (¿otra pestaña del POS?). Recarga la página y consulta de nuevo.';return;}
+      if(tokenConciliacionVigenteLocal()!==token){text.textContent='Tu sesión cambió o venció durante la consulta. Inicia sesión y consulta de nuevo. El bloqueo se conserva.';return;}
+      if(!res || res.ok!==true){
+        text.textContent=res&&res.codigo==='SESION_INVALIDA'?'El servidor no aceptó la sesión (vencida o inválida). Inicia sesión de nuevo y consulta. El bloqueo se conserva.':
+          'El servidor no pudo consultar la venta ('+((res&&(res.codigo||res.error))||'respuesta vacía')+'). El bloqueo se conserva.';
+        return;
+      }
       if(!err && res && res.ok===true && res.estado==='PEDIDO_CON_OPERACION' && res.operation_id===r.operationId && !ventaOperacionPendiente){
         var original=res.operacion_existente;
         if(typeof original!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(original) || original===r.operationId)return;
@@ -3026,8 +3084,10 @@ function montarReferenciaVentaLocal(){
         }catch(e){ventaReferenciaError=true;text.textContent='No se pudo guardar la referencia original.';return;}
         button.onclick();return;
       }
+      // Venta normal (sin pedido): basta con que el servidor confirme la venta registrada con esta operación.
+      var ventaNormalRegistrada=r.version===1 && !res.pedido_origen && res.venta_registrada===true;
       if(!err && res && res.ok===true && res.encontrado===true && res.estado==='COMPLETED' &&
-          res.reconciliada===true && res.operation_id===r.operationId && !ventaOperacionPendiente){
+          (res.reconciliada===true || ventaNormalRegistrada) && res.operation_id===r.operationId && !ventaOperacionPendiente){
         var conversion=res.pedido_conciliado && conversionesPedidoPendientes[res.pedido_conciliado];
         if(conversion){
           if(conversion.folio!==Number(res.folio)){text.textContent='El folio local requiere revisión.';return;}
@@ -5318,6 +5378,10 @@ function guardarAbono() {
 /* ── MODAL CORTE ─────────────────────────────────────────────── */
 function abrirModalCorte() {
   window._corteData = null;
+  var ventaSinConfirmar = ventaOperacionPendiente || (typeof leerReferenciaVentaLocal === 'function' && leerReferenciaVentaLocal());
+  if (ventaSinConfirmar && !confirm('Hay una venta sin confirmar (referencia ' + ventaSinConfirmar.operationId + ').' + '\n\n' +
+      'Resuélvela antes de cerrar la caja: pulsa "Reintentar guardado" o "Consultar venta pendiente".' + '\n' +
+      'Si cierras ahora, el POS quedará bloqueado hasta consultarla.' + '\n\n' + '¿Cerrar la caja de todos modos?')) return;
   var boton = document.getElementById('btn-guardar-corte');
   boton.disabled = false;
   boton.textContent = 'Cerrar caja';
