@@ -3632,7 +3632,7 @@ peso: medidas.peso
     if (err || (res && res.pendiente) || !res || !res.ok || !res.rastreo) {
       alrt.style.color = (err || (res && res.pendiente)) ? '#fbbf24' : '#fca5a5';
       alrt.textContent = (err || (res && res.pendiente))
-        ? 'Resultado de la guía sin confirmar. Revisa Sofía y Skydropx antes de repetir; no se reenviará automáticamente.' + (res && res.mensaje_sofia ? ' — Sofía dice: ' + res.mensaje_sofia : '')
+        ? 'Resultado de la guía sin confirmar. Revisa en Skydropx si la guía se creó antes de repetirla.' + (res && res.mensaje_sofia ? ' — Sofía dice: ' + res.mensaje_sofia : '')
         : 'Error: ' + ((res && (res.mensaje_sofia || res.error)) || 'Sofía no confirmó la guía.');
       return;
     }

@@ -332,13 +332,19 @@ body{background:var(--surface-0);padding:0;overflow:hidden}
 <div class="overlay" id="modal-guia" onclick="if(event.target===this)cerrarModalGuia()" style="background:rgba(0,0,0,.2)">
   <div class="sheet" style="max-height:65vh;overflow-y:auto">
     <h3>Generar guía de envío</h3>
-    <div class="fr"><label>Medicamento</label><input type="text" id="g-medicamento" placeholder="Nombre exacto del catálogo"></div>
+    <div class="fr"><label>Medicamento</label><select id="g-medicamento" autocomplete="off"><option value="">Elige del catálogo…</option></select></div>
     <div class="fr"><label>Calle y número</label><input type="text" id="g-calle" placeholder="Insurgentes Sur 1234"></div>
     <div class="fr"><label>Código Postal</label><input type="text" id="g-cp" placeholder="06600"></div>
     <div class="fr"><label>Estado</label><input type="text" id="g-estado" placeholder="Ciudad de Mexico"></div>
     <div class="fr"><label>Municipio</label><input type="text" id="g-municipio" placeholder="Cuauhtemoc"></div>
     <div class="fr"><label>Colonia</label><input type="text" id="g-colonia" placeholder="Juarez"></div>
     <div class="fr"><label>Entre calles</label><input type="text" id="g-entre-calles" placeholder="Ej: Entre Av. Paseo de los Leones y Alejandro de Rodas"></div>
+    <div class="fr"><label>Paquete (cm y kg)</label><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+      <div><input type="number" inputmode="decimal" min="1" max="150" step="0.1" id="g-largo" placeholder="Largo"><div style="font-size:11px;opacity:.7;margin-top:2px">Largo cm</div></div>
+      <div><input type="number" inputmode="decimal" min="1" max="150" step="0.1" id="g-ancho" placeholder="Ancho"><div style="font-size:11px;opacity:.7;margin-top:2px">Ancho cm</div></div>
+      <div><input type="number" inputmode="decimal" min="1" max="150" step="0.1" id="g-alto" placeholder="Alto"><div style="font-size:11px;opacity:.7;margin-top:2px">Alto cm</div></div>
+      <div><input type="number" inputmode="decimal" min="0.1" max="70" step="0.1" id="g-peso" placeholder="Peso"><div style="font-size:11px;opacity:.7;margin-top:2px">Peso kg</div></div>
+    </div></div>
     <div class="hint">Las entre calles se envían a Skydropx como referencia del domicilio. Estafeta (más rápida) con DHL de respaldo. Puede tardar unos segundos.</div>
     <div id="g-alerta" style="font-size:12px; margin-top:4px; min-height:16px"></div>
     <div class="sheet-actions">
@@ -383,7 +389,51 @@ if (window.visualViewport) {
 
 var API_URL = 'https://script.google.com/macros/s/AKfycbwIArZhtzInrluG0X6jsZiyz6CIWUBDKj2OhHYePY0rmSg0AJ6AmXuXW5WRcqf4kSeK/exec';
 var RAILWAY_URL = 'https://solmedix-sofia-agent-production.up.railway.app';
-var PANEL_SECRET = 'd9b321d854362b5bfe6bca18153f302c6d741ff39e12993e2722362b6c0d953e';
+var PANEL_SECRET = ''; // Sólo en memoria: se pide al servidor tras iniciar sesión (credencial_panel_sofia)
+var panelSinConexion = false;
+// Pide la clave del panel al Apps Script con la sesión; nunca se guarda en localStorage.
+function obtenerCredencialPanel(callback) {
+  var token = authToken;
+  apiGet('credencial_panel_sofia', function(err, res) {
+    if (token !== authToken) return callback(false);
+    if (!err && res && res.ok && res.secreto) { PANEL_SECRET = res.secreto; return callback(true); }
+    PANEL_SECRET = '';
+    callback(false);
+  });
+}
+function mostrarSinConexionSofia() {
+  panelSinConexion = true;
+  PANEL_SECRET = '';
+  if (sseConexion) { try { sseConexion.close(); } catch (e) {} sseConexion = null; }
+  var texto = document.getElementById('sse-texto'), dot = document.getElementById('sse-dot');
+  if (dot) dot.style.background = '#ef4444';
+  if (texto) texto.textContent = 'Sin conexión con Sofía, vuelve a iniciar sesión';
+  var estado = document.getElementById('estado-envio');
+  if (estado) estado.textContent = 'Sin conexión con Sofía, vuelve a iniciar sesión';
+}
+// Llamadas a Railway con la clave en memoria. Ante 401/403 vuelve a pedir la clave UNA sola vez
+// y repite la llamada una vez; si sigue rechazada, deja de intentar hasta un nuevo inicio de sesión.
+function fetchPanel(url, opciones) {
+  function enviar() {
+    if (panelSinConexion || !PANEL_SECRET) return Promise.reject(new Error('Sin conexión con Sofía, vuelve a iniciar sesión'));
+    var o = {}; Object.keys(opciones || {}).forEach(function(k){ o[k] = opciones[k]; });
+    var h = {}; Object.keys((opciones && opciones.headers) || {}).forEach(function(k){ h[k] = opciones.headers[k]; });
+    h['x-panel-secret'] = PANEL_SECRET; o.headers = h;
+    return fetch(url, o);
+  }
+  return enviar().then(function(r) {
+    if (r.status !== 401 && r.status !== 403) return r;
+    return new Promise(function(resolve, reject) {
+      obtenerCredencialPanel(function(ok) {
+        if (!ok) { mostrarSinConexionSofia(); return reject(new Error('Sin conexión con Sofía, vuelve a iniciar sesión')); }
+        enviar().then(function(r2) {
+          if (r2.status === 401 || r2.status === 403) { mostrarSinConexionSofia(); return reject(new Error('Sin conexión con Sofía, vuelve a iniciar sesión')); }
+          resolve(r2);
+        }, reject);
+      });
+    });
+  });
+}
 
 function adjuntarArchivo(input) {
   if (!clienteActual) { alert('Selecciona un chat primero'); return; }
@@ -397,9 +447,9 @@ function adjuntarArchivo(input) {
   var reader = new FileReader();
   reader.onload = function(e) {
     var base64 = e.target.result.split(',')[1];
-    fetch(RAILWAY_URL + '/panel/subir-archivo', {
+    fetchPanel(RAILWAY_URL + '/panel/subir-archivo', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-panel-secret': PANEL_SECRET },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         base64: base64,
         nombreArchivo: file.name,
@@ -416,8 +466,8 @@ function adjuntarArchivo(input) {
         estado.textContent = 'Error: ' + ((res && res.error) || 'desconocido');
       }
     })
-    .catch(function(){
-      estado.textContent = 'Error de conexión al subir archivo';
+    .catch(function(e){
+      estado.textContent = /^Sin conexión con Sofía/.test((e && e.message) || '') ? e.message : 'Error de conexión al subir archivo';
     });
   };
   reader.readAsDataURL(file);
@@ -452,11 +502,11 @@ var clienteActual = null;
 var ultimaLista = [];
 
 // ── JSONP genérico ──
-function jsonp(url, callback) {
+function jsonp(url, callback, esperaMs) {
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
   var timeout = setTimeout(function() {
     if (window[cbName]) { delete window[cbName]; var sc=document.getElementById('sc_'+cbName); if(sc) sc.remove(); callback(new Error('Timeout')); }
-  }, 20000);
+  }, esperaMs || 20000);
   window[cbName] = function(res) {
     clearTimeout(timeout); delete window[cbName];
     var sc = document.getElementById('sc_'+cbName); if(sc) sc.remove();
@@ -475,18 +525,20 @@ var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia'];
 function errorLegible(msg) { var e = new Error(msg); e.toString = function(){ return msg; }; return e; }
 function apiPost(data, callback) {
   var accion = data && data.accion;
+  // Generar guía puede tardar más (cotización + paquetería): se espera más, nunca se reintenta.
+  var esperaMs = (accion === 'enviar_comando_sofia' && data.tipo === 'generar_guia') ? 90000 : 20000;
   data = authData(data, 'sofia_pwa');
   var encoded = encodeURIComponent(JSON.stringify(data));
   jsonp(API_URL+'?_data='+encoded, function(err,res){
     if (err) {
       if (err.message === 'Timeout' && ACCIONES_SIN_REINTENTO.indexOf(accion) >= 0) {
-        err = errorLegible('No se recibió respuesta en 20 s. El mensaje pudo haberse enviado: revisa el chat antes de volver a intentarlo.');
+        err = errorLegible('No se recibió respuesta en ' + (esperaMs / 1000) + ' s. El mensaje pudo haberse enviado: revisa el chat antes de volver a intentarlo.');
       } else {
         err = errorLegible(err.message === 'Timeout' ? 'Tiempo de espera agotado' : err.message);
       }
     }
     callback(err,res);
-  });
+  }, esperaMs);
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -508,23 +560,27 @@ function login() {
     if (err || !res || !res.ok) { mostrarErrLogin('Sin conexión. Verifica tu internet.'); return; }
     if (!res.valido) { mostrarErrLogin('Contraseña incorrecta'); document.getElementById('login-pwd').value=''; return; }
     authGuardarSesion(res);
+    panelSinConexion = false; PANEL_SECRET = ''; sseReintentoCredencial = false;
     perfilActual = perfil;
     document.getElementById('login').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     var chips = { admin:'Administrador', mty:'Sucursal Monterrey' };
     document.getElementById('perfil-chip').textContent = chips[perfil] || perfil;
     cargarConversaciones();
-    conectarSSE();
+    obtenerCredencialPanel(function(ok) { if (ok) conectarSSE(); else mostrarSinConexionSofia(); });
   });
 }
 
 var sseConexion = null;
 
+var sseReintentoCredencial = false;
 function conectarSSE() {
+  if (panelSinConexion || !PANEL_SECRET) return;
   var url = RAILWAY_URL + '/panel/eventos?secret=' + encodeURIComponent(PANEL_SECRET) + '&perfil=' + encodeURIComponent(perfilActual);
   sseConexion = new EventSource(url);
 
   sseConexion.onopen = function() {
+    sseReintentoCredencial = false;
     actualizarEstadoSSE(true);
   };
   sseConexion.onmessage = function(e) {
@@ -546,6 +602,11 @@ function conectarSSE() {
   };
   sseConexion.onerror = function() {
     actualizarEstadoSSE(false);
+    // CLOSED = el servidor rechazó la conexión (no es un corte de red, que se reintenta solo).
+    if (!sseConexion || sseConexion.readyState !== 2) return;
+    if (sseReintentoCredencial) { mostrarSinConexionSofia(); return; }
+    sseReintentoCredencial = true;
+    obtenerCredencialPanel(function(ok) { if (ok) reconectarSSE(); else mostrarSinConexionSofia(); });
   };
 }
 
@@ -564,9 +625,9 @@ function actualizarPresencia(numero, viendo) {
 
 function avisarViendoChat(numero) {
   if (!perfilActual) return;
-  fetch(RAILWAY_URL + '/panel/viendo', {
+  fetchPanel(RAILWAY_URL + '/panel/viendo', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-panel-secret': PANEL_SECRET },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ numero: numero, perfil: perfilActual })
   }).catch(function(){});
 }
@@ -717,7 +778,7 @@ function emparejarEstatus(hilo, eventos) {
 function num10(n) { return String(n || '').replace(/\D/g, '').slice(-10); }
 function cargarEstatus(numero) {
   if (!numero) return;
-  fetch(RAILWAY_URL + '/panel/estatus?numero=' + encodeURIComponent(numero), { headers: { 'x-panel-secret': PANEL_SECRET } })
+  fetchPanel(RAILWAY_URL + '/panel/estatus?numero=' + encodeURIComponent(numero), {})
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (res) {
       if (!res || !res.ok) return;
@@ -954,9 +1015,9 @@ function enviarAvisoLlegada() {
   var btnEnviar = document.getElementById('btn-enviar');
   estado.textContent = 'Enviando aviso...';
   enviandoLlegada = true; btnEnviar.disabled = true;
-  fetch(RAILWAY_URL + '/panel/aviso-llegada', {
+  fetchPanel(RAILWAY_URL + '/panel/aviso-llegada', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-panel-secret': PANEL_SECRET },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ numero: clienteActual.numero, nombre: clienteActual.nombre || '', medicamento: medicamento })
   })
   .then(function(r){ return r.json(); })
@@ -970,25 +1031,70 @@ function enviarAvisoLlegada() {
       estado.textContent = ((res && (res.error || res.resultado)) || 'Error desconocido');
     }
   })
-  .catch(function(){ enviandoLlegada = false; btnEnviar.disabled = false; estado.textContent = 'Error de conexión: revisa en el chat si el aviso salió antes de reintentar'; });
+  .catch(function(e){ enviandoLlegada = false; btnEnviar.disabled = false; estado.textContent = /^Sin conexión con Sofía/.test((e && e.message) || '') ? e.message : 'Error de conexión: revisa en el chat si el aviso salió antes de reintentar'; });
 }
 
+// Catálogo para la guía: exige el nombre exacto y su Clave SAT (carta porte). Igual que en Admin.
+var SOF_PAQUETE_ESTANDAR = { largo: 25, ancho: 20, alto: 15, peso: 1 }; // mismos valores que Admin
+var catalogoGuia = [];
+var guiaEnProceso = false;
+var catalogoGuiaVersion = 0;
+function claveSatMed(m) { return String((m && (m.clave_sat || m['Clave SAT'])) || '').trim(); }
+function llenarMedicamentosGuia(aviso) {
+  var sel = document.getElementById('g-medicamento');
+  sel.textContent = '';
+  sel.appendChild(new Option(aviso || 'Elige del catálogo…', ''));
+  var conClave = [], sinClave = [];
+  catalogoGuia.forEach(function(m) {
+    var nombre = String((m && m.nombre) || '').trim();
+    if (nombre) (claveSatMed(m) ? conClave : sinClave).push(nombre);
+  });
+  var orden = function(a, b) { return a.localeCompare(b, 'es'); };
+  conClave.sort(orden).forEach(function(n) { sel.appendChild(new Option(n, n)); });
+  if (sinClave.length) {
+    var grupo = document.createElement('optgroup');
+    grupo.label = 'Sin Clave SAT (regístrala en el catálogo antes de enviar)';
+    sinClave.sort(orden).forEach(function(n) { grupo.appendChild(new Option(n + ' — sin Clave SAT', n)); });
+    sel.appendChild(grupo);
+  }
+  sel.value = '';
+}
+function cargarCatalogoGuia() {
+  var version = ++catalogoGuiaVersion;
+  catalogoGuia = [];
+  llenarMedicamentosGuia('Cargando catálogo…');
+  apiGet('medicamentos', function(err, res) {
+    if (version !== catalogoGuiaVersion) return;
+    if (err || !res || !Array.isArray(res.medicamentos)) {
+      llenarMedicamentosGuia('No se pudo cargar el catálogo');
+      var alerta = document.getElementById('g-alerta');
+      alerta.style.color = '#fca5a5';
+      alerta.textContent = 'No se pudo cargar el catálogo de medicamentos. Cierra esta ventana y vuelve a abrirla.';
+      return;
+    }
+    catalogoGuia = res.medicamentos;
+    llenarMedicamentosGuia();
+  });
+}
 function abrirModalGuia() {
   if (!clienteActual) return;
+  // Con una guía en proceso se muestra esa misma ventana, sin limpiar: evita una guía doble.
+  if (guiaEnProceso) { document.getElementById('modal-guia').classList.add('on'); return; }
   var est = clienteActual.direccionEstructurada;
-  document.getElementById('g-medicamento').value = '';
   document.getElementById('g-calle').value = est ? est.calle : (clienteActual.direccion || '');
   document.getElementById('g-cp').value = est ? est.cp : '';
   document.getElementById('g-estado').value = est ? est.estado : '';
   document.getElementById('g-municipio').value = est ? est.municipio : '';
   document.getElementById('g-colonia').value = est ? est.colonia : '';
   document.getElementById('g-entre-calles').value = '';
+  ['largo', 'ancho', 'alto', 'peso'].forEach(function(k) { document.getElementById('g-' + k).value = SOF_PAQUETE_ESTANDAR[k]; });
   document.getElementById('g-alerta').textContent = '';
+  cargarCatalogoGuia();
   document.getElementById('modal-guia').classList.add('on');
 }
 function cerrarModalGuia() { document.getElementById('modal-guia').classList.remove('on'); }
 function enviarGuia() {
-  if (!clienteActual) return;
+  if (!clienteActual || guiaEnProceso) return;
   var medicamento = document.getElementById('g-medicamento').value.trim();
   var calle = document.getElementById('g-calle').value.trim();
   var cp = document.getElementById('g-cp').value.trim();
@@ -998,19 +1104,60 @@ function enviarGuia() {
   var entreCalles = document.getElementById('g-entre-calles').value.trim();
   var alerta = document.getElementById('g-alerta');
   if (!medicamento || !calle || !cp || !estado || !municipio || !colonia) {
-    alerta.style.color = '#fca5a5'; alerta.textContent = 'Todos los campos son obligatorios.'; return;
+    alerta.style.color = '#fca5a5'; alerta.textContent = 'Completa todos los campos. Entre Calles es opcional.'; return;
   }
+  var medCatalogo = catalogoGuia.filter(function(m) { return String((m && m.nombre) || '').trim() === medicamento; })[0];
+  if (!medCatalogo || !claveSatMed(medCatalogo)) {
+    alerta.style.color = '#fca5a5';
+    alerta.textContent = 'El medicamento "' + medicamento + '" no tiene Clave SAT en el catálogo. Regístrala en Medicamentos antes de generar la guía.';
+    return;
+  }
+  // Paquete: mismos rangos que Admin (evita un 250 en vez de 25)
+  var medidas = {};
+  var reglas = [['largo','Largo',1,150],['ancho','Ancho',1,150],['alto','Alto',1,150],['peso','Peso',0.1,70]];
+  for (var i = 0; i < reglas.length; i++) {
+    var crudo = document.getElementById('g-' + reglas[i][0]).value.trim().replace(',', '.');
+    var num = Number(crudo);
+    if (crudo === '' || !isFinite(num) || num < reglas[i][2] || num > reglas[i][3]) {
+      alerta.style.color = '#fca5a5';
+      alerta.textContent = reglas[i][1] + ' debe ser un número entre ' + reglas[i][2] + ' y ' + reglas[i][3] + (reglas[i][0] === 'peso' ? ' kg.' : ' cm.');
+      return;
+    }
+    medidas[reglas[i][0]] = num;
+  }
+  var cliente = clienteActual;
   var btn = document.getElementById('g-btn-enviar');
-  btn.disabled = true; alerta.style.color = 'var(--text-3)'; alerta.textContent = 'Cotizando y generando guía...';
+  btn.disabled = true; alerta.style.color = 'var(--text-3)'; alerta.textContent = 'Cotizando y generando guía para ' + (cliente.nombre || cliente.numero) + ', puede tardar hasta 90 segundos...';
+  guiaEnProceso = true;
   apiPost({
-    accion: 'enviar_comando_sofia', tipo: 'generar_guia', cliente: clienteActual.numero,
+    accion: 'enviar_comando_sofia', tipo: 'generar_guia', cliente: cliente.numero,
     medicamento: medicamento, calle: calle, cp: cp, estado: estado, municipio: municipio, colonia: colonia,
-    entre_calles: entreCalles
+    entre_calles: entreCalles,
+    largo: medidas.largo, ancho: medidas.ancho, alto: medidas.alto, peso: medidas.peso
   }, function(err, res) {
-    btn.disabled = false;
-    if (err || !res || !res.ok) { alerta.style.color = '#fca5a5'; alerta.textContent = 'Error: ' + ((res&&res.error)||err); return; }
-    alerta.style.color = '#86efac'; alerta.textContent = 'Guía generada';
-    setTimeout(function(){ cerrarModalGuia(); abrirChat(clienteActual.numero, clienteActual.nombre); }, 1200);
+    btn.disabled = false; guiaEnProceso = false;
+    if (res && res.codigo === 'SOFIA_GUIA_RECHAZADA') {
+      alerta.style.color = '#fca5a5';
+      alerta.textContent = res.mensaje_sofia || res.error || 'Sofía rechazó la guía.';
+      return;
+    }
+    if (err || !res || res.pendiente) {
+      alerta.style.color = '#fbbf24';
+      alerta.textContent = 'Resultado de la guía sin confirmar. Revisa en Skydropx si la guía se creó antes de repetirla.' + (res && res.mensaje_sofia ? ' — Sofía dice: ' + res.mensaje_sofia : '');
+      return;
+    }
+    if (!res.ok || !res.rastreo) {
+      alerta.style.color = '#fca5a5';
+      alerta.textContent = 'Error: ' + (res.mensaje_sofia || res.error || 'Sofía no confirmó la guía.');
+      return;
+    }
+    alerta.style.color = '#86efac'; alerta.textContent = 'Guía generada correctamente. Rastreo: ' + res.rastreo;
+    // Si ya se abrió otro chat, no se le cambia de conversación a la persona.
+    setTimeout(function(){
+      if (guiaEnProceso) return;
+      cerrarModalGuia();
+      if (clienteActual && clienteActual.numero === cliente.numero) abrirChat(cliente.numero, cliente.nombre);
+    }, 2500);
   });
 }
 
