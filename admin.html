@@ -3396,6 +3396,7 @@ function aplicarPermisos() {
 }
 function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
+  cargarPedidosDeVentas();
   var total=7, listo=0;
   function done(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); var sc=document.getElementById('sec-compras'); if(sc&&sc.style.display==='block') renderCompras(); var si=document.getElementById('sec-inventario')||document.getElementById('sec-lotes'); if(si&&si.style.display==='block') renderInventario(); var ccr=document.getElementById('cl-creditos'); if(ccr&&ccr.style.display==='block') renderCreditosTab(); var sbj=document.getElementById('si-bajas'); if(si&&si.style.display==='block'&&sbj&&sbj.style.display==='block') renderBajas(); var svc=document.getElementById('sec-vencimientos'); if(svc&&svc.style.display==='block') renderVencimientos(); } }
   apiGet('get_all', function(e,d){
@@ -4250,6 +4251,7 @@ function apiPostViaJSONP(data, callback, _intentoReintento) {
 }
 function cargarTodo() {
   setSyncStatus('load','Cargando...');
+  cargarPedidosDeVentas();
   // Load config
   apiGet('config', function(e,d){ if(!e&&d) configSistema=d.config||{}; });
   var total=7, listo=0;
@@ -6445,6 +6447,25 @@ function guardarEdicionCliente(){
   });
 }
 function cliAlrt(msg,tipo){var el=document.getElementById('cli-alrt');el.className='alrt '+(tipo==='e'?'ale':'als');el.textContent=msg;el.style.display='block';}
+// Pedido del que vino cada venta (folio guardado en el pedido convertido). Sólo lectura.
+var pedidosPorVenta = Object.create(null);
+function cargarPedidosDeVentas(){
+  var sesion = authToken;
+  apiGet('pedidos', function(e,d){
+    if(sesion !== authToken || e || !d || !Array.isArray(d.pedidos)) return;
+    var mapa = Object.create(null);
+    d.pedidos.forEach(function(p){
+      var folio = String(p.folio_venta||'').trim();
+      if(p.estado==='convertido' && folio) (mapa[folio]=mapa[folio]||[]).push(String(p.id));
+    });
+    pedidosPorVenta = mapa;
+    filtrarVentasAdmin();
+  });
+}
+function textoPedidoDeVenta(v){
+  var ids = pedidosPorVenta[String(v.id)];
+  return ids ? '<div style="font-size:11px;color:#93c5fd;white-space:nowrap">del pedido #'+ids.map(bajaEsc).join(', #')+'</div>' : '';
+}
 function renderVentasAdmin(lista){
   var src=lista||ventas;
   if(!lista && perfilActual==='mty') src=src.filter(function(v){return v.sucursal==='MTY'||!v.sucursal;});
@@ -6456,7 +6477,7 @@ function renderVentasAdmin(lista){
     var v=src[i];
    var cancelada=v.estado==='cancelada';
     var tooltipProductos = (v.items||[]).map(function(it){ return it.qty+'x '+it.nombre+' — $'+Number(it.total).toLocaleString('es-MX',{minimumFractionDigits:2}); }).join('&#10;');
-    html+='<tr title="'+tooltipProductos+'" style="cursor:pointer;'+(cancelada?'background:rgba(239,68,68,.08);color:#aaa':'')+'"><td><strong>#'+String(v.id).padStart(4,'0')+'</strong></td><td>'+ff(v.fecha)+'</td><td>'+v.cliente+'</td>';
+    html+='<tr title="'+tooltipProductos+'" style="cursor:pointer;'+(cancelada?'background:rgba(239,68,68,.08);color:#aaa':'')+'"><td><strong>#'+String(v.id).padStart(4,'0')+'</strong>'+textoPedidoDeVenta(v)+'</td><td>'+ff(v.fecha)+'</td><td>'+v.cliente+'</td>';
     html+='<td><strong>$'+Number(v.total).toLocaleString('es-MX',{minimumFractionDigits:2})+'</strong></td>';
     // Calcular modo de pago — ahora a nivel de venta completa (v.pagos)
     var pagosMapa = {};

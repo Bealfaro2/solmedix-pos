@@ -892,6 +892,7 @@ function vigilarConciliacionLocal(){
   if(vigilanciaConciliacionLocal!==null)clearTimeout(vigilanciaConciliacionLocal);
   vigilanciaConciliacionLocal=null;
   comprobarRevisionStockLocal();
+  if(typeof completarResumenVentaRevision_==='function')completarResumenVentaRevision_();
   if(!tokenConciliacionVigenteLocal()){
     if(typeof limpiarResultadosFiscales_==='function')limpiarResultadosFiscales_();
     if(typeof limpiarRevisionFolios==='function')limpiarRevisionFolios();
@@ -2423,6 +2424,34 @@ function crearOperationIdVenta(){
 function consultarOperacionVenta(operationId, callback){
   jsonp(API_URL+'?accion=consultar_operacion_venta&operation_id='+encodeURIComponent(operationId), callback);
 }
+// Datos para reconocer la venta del aviso (cliente, total y producto). Sólo en memoria y sólo con
+// sesión vigente: nunca se guardan en el navegador. Esta consulta no retira ningún bloqueo.
+var resumenesVentaRevision = Object.create(null);
+function recordarResumenVenta_(id, token, folio, r){
+  resumenesVentaRevision[id]={token:token, texto:(folio?'Venta #'+String(folio).padStart(4,'0')+' · ':'')+(r.cliente||'Cliente sin nombre')+
+    ' · $'+Number(r.total||0).toLocaleString('es-MX',{minimumFractionDigits:2})+
+    (r.producto?' · '+r.producto+(r.productos>1?' (y '+(r.productos-1)+' más)':''):'')};
+}
+function completarResumenVentaRevision_(){
+  [['resumen-venta-pendiente',function(){var r=leerReferenciaVentaLocal();return r&&r.operationId;}],
+   ['resumen-revision-stock',function(){return revisionStockLocalReferencia;}]].forEach(function(par){
+    var el=document.getElementById(par[0]);
+    if(!el) return;
+    var id=par[1](),token=tokenConciliacionVigenteLocal();
+    if(!id||!token){ el.textContent=''; return; }
+    var s=resumenesVentaRevision[id];
+    if(s && s.token===token){ if(el.textContent!==s.texto) el.textContent=s.texto; return; }
+    resumenesVentaRevision[id]={token:token,texto:'Buscando los datos de la venta…'};
+    el.textContent=resumenesVentaRevision[id].texto;
+    consultarOperacionVenta(id,function(err,res){
+      if(token!==tokenConciliacionVigenteLocal()) return;
+      if(!err && res && res.ok===true && res.operation_id===id && res.resumen) recordarResumenVenta_(id,token,res.folio,res.resumen);
+      else resumenesVentaRevision[id]={token:token,texto:!err&&res&&res.ok===true&&res.encontrado===false?
+        'El servidor no tiene registrada esta venta en tu sucursal.':'No se pudieron leer los datos de la venta. Recarga la página para intentarlo de nuevo.'};
+      completarResumenVentaRevision_();
+    });
+  });
+}
 
 function actualizarStockLocalDesdeRespuesta(stock){
   (stock||[]).forEach(function(s){
@@ -2464,6 +2493,26 @@ function guardarConversionesPedidoLocal(){
 }
 cargarConversionesPedidoLocal();
 
+// Tras confirmar la conversión, comprueba la venta en el servidor y retira el bloqueo sólo si está
+// COMPLETED y conciliada con ese mismo pedido y folio. No recarga la página (se puede estar
+// imprimiendo). Si no se confirma, quedan el aviso y el botón "Consultar venta pendiente".
+function liberarVentaDePedidoConfirmada_(operationId, pedidoId, folio) {
+  var token=tokenConciliacionVigenteLocal();
+  if(!token) return;
+  consultarOperacionVenta(operationId,function(err,res){
+    if(err || token!==tokenConciliacionVigenteLocal() || !res || res.ok!==true || res.operation_id!==operationId || res.estado!=='COMPLETED' ||
+        res.reconciliada!==true || String(res.pedido_conciliado)!==pedidoId || Number(res.folio)!==Number(folio)) return;
+    var ref=leerReferenciaVentaLocal();
+    if(!ref || ref.operationId!==operationId || (ventaOperacionPendiente && ventaOperacionPendiente.operationId!==operationId)) return;
+    liberarReferenciaVentaLocal(ref);
+    if(ventaReferenciaError || leerReferenciaVentaLocal()) return;
+    var aviso=document.getElementById('venta-referencia-local');
+    if(aviso) aviso.remove();
+    if(comprobarRevisionStockLocal()) return;
+    var btn=document.getElementById('btn-guardar');
+    btn.disabled=false; btn.textContent='Guardar y generar ticket';
+  });
+}
 function confirmarConversionPedidoLocal(pedido, folio, operationId) {
   var id=String(pedido.id);
   cargarConversionesPedidoLocal();
@@ -2485,6 +2534,7 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
       guardarConversionesPedidoLocal();
       pedidos=pedidos.filter(function(p){return String(p.id)!==id;});
       renderPedidos(); renderPedidosDomicilio();
+      liberarVentaDePedidoConfirmada_(operationId,id,folio);
       return;
     }
     estado.estado=err || !res || typeof res.ok!=='boolean' ? 'incierta' : 'rechazada';
@@ -2510,7 +2560,8 @@ function finalizarVentaConfirmada(pendiente, resVenta){
 
   var v={id:folio,fecha:ctx.fecha,hora:ctx.hora,cliente:ctx.cliente,sucursal:ctx.sucursal,
     items:ctx.itemsSnapshot.slice(),total:ctx.total,clave:clave,pagos:ctx.pagosSnapshot,
-    pagoDominante:ctx.formaPagoTxt,operationId:pendiente.operationId};
+    pagoDominante:ctx.formaPagoTxt,operationId:pendiente.operationId,
+    pedidoId:ctx.pedidoSnapshot?String(ctx.pedidoSnapshot.id):''};
 
   var found=false;
   for(var c=0;c<clientes.length;c++){
@@ -2764,7 +2815,8 @@ function montarConsultaRevisionStockLocal(){
       window.location.reload();
     });
   };
-  box.appendChild(text);box.appendChild(button);anchor.insertAdjacentElement('afterend',box);
+  var resumen=document.createElement('p');resumen.id='resumen-revision-stock';resumen.style.fontWeight='600';
+  box.appendChild(text);box.appendChild(resumen);box.appendChild(button);anchor.insertAdjacentElement('afterend',box);
 }
 function persistirRevisionStockLocal(pendiente){
   revisionStockLocalBloqueada=true;
@@ -3127,7 +3179,8 @@ function montarReferenciaVentaLocal(){
       text.textContent=!err&&res&&res.encontrado&&res.estado==='COMPLETED'?'El servidor informa una venta completada. Revisa el historial y su vínculo antes de resolver el bloqueo.':avisoRevisionVentaLocal;
     });
   };
-  box.appendChild(text);box.appendChild(button);box.appendChild(retry);box.appendChild(lookup);box.appendChild(search);box.appendChild(closeReview);anchor.insertAdjacentElement('afterend',box);
+  var resumen=document.createElement('p');resumen.id='resumen-venta-pendiente';resumen.style.fontWeight='600';
+  box.appendChild(text);box.appendChild(resumen);box.appendChild(button);box.appendChild(retry);box.appendChild(lookup);box.appendChild(search);box.appendChild(closeReview);anchor.insertAdjacentElement('afterend',box);
 }
 window.addEventListener('DOMContentLoaded',bloquearPorReferenciaVentaLocal);
 window.addEventListener('storage',function(e){if(e.key===ventaReferenciaClave||e.key===null||String(e.key).indexOf(cierreManualPrefijo)===0){limpiarRevisionFolios();bloquearPorReferenciaVentaLocal();}});
@@ -3310,6 +3363,39 @@ function renderTicket(v) {
   document.getElementById('infoc').style.display='block';
   document.getElementById('ctxt').textContent=v.clave;
 }
+// ── Clave SAT de cada partida: siempre la del catálogo de medicamentos ──
+// Orden: lote de la venta → medicamento; ventas viejas sin lote_id: número de lote + nombre, y al
+// final el nombre exacto. Si no hay una única clave de 8 dígitos, devuelve '' y no se factura.
+function claveSatDeItem_(it){
+  var norm=function(s){ return String(s==null?'':s).trim().toLowerCase(); };
+  var ids={}, hay=false;
+  function usar(l){ if(l.med_id){ ids[String(l.med_id)]=true; hay=true; } }
+  if(it.loteId) lotes.forEach(function(l){ if(String(l.id)===String(it.loteId)) usar(l); });
+  if(!hay && it.loteNum) lotes.forEach(function(l){ if(norm(l.lote)===norm(it.loteNum) && norm(l.medicamento)===norm(it.nombre)) usar(l); });
+  var meds=medicamentos.filter(function(m){ return hay && ids[String(m.id)]; });
+  if(!meds.length) meds=medicamentos.filter(function(m){ return norm(m.nombre) && norm(m.nombre)===norm(it.nombre); });
+  var claves=meds.map(function(m){ return String(m.clave_sat||'').trim(); });
+  return claves.length && /^\d{8}$/.test(claves[0]) && claves.every(function(c){ return c===claves[0]; }) ? claves[0] : '';
+}
+function productosSinClaveSat_(items){
+  return (items||[]).filter(function(it){ return !claveSatDeItem_(it); }).map(function(it){ return it.nombre||'Producto sin nombre'; });
+}
+// true si todas las partidas tienen Clave SAT. Si falta alguna, vuelve a leer el catálogo (por si se
+// acaba de registrar) y continúa sólo si ya está completa; si no, avisa y no se factura.
+function clavesSatListas_(items, continuar){
+  if(!productosSinClaveSat_(items).length) return true;
+  var sesion=tokenConciliacionVigenteLocal();
+  apiGet('medicamentos',function(err,d){
+    if(!sesion || sesion!==tokenConciliacionVigenteLocal()) return;
+    if(err || !d || !Array.isArray(d.medicamentos)){ alert('No se pudo leer el catálogo para comprobar las Claves SAT. No se facturó; intenta de nuevo.'); return; }
+    medicamentos=d.medicamentos;
+    var faltan=productosSinClaveSat_(items);
+    if(!faltan.length){ continuar(); return; }
+    alert('No se puede facturar todavía. Falta la Clave SAT en el catálogo de:\n\n• '+faltan.join('\n• ')+
+      '\n\nRegístrala en Admin → Medicamentos y vuelve a pulsar Facturar. No se timbró nada.');
+  });
+  return false;
+}
 // ── Firma CFDI con Web Crypto ─────────────────────────────────
 function construirXMLPOS(cliente, items, total, folio, pagos) {
   var now = new Date();
@@ -3324,9 +3410,12 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
     throw new Error('El total de los productos ($'+subtotal+') no coincide con el total de la venta ($'+Number(total).toFixed(2)+'). No se factura hasta revisarlo.');
   }
 
+  var sinClave = productosSinClaveSat_(items);
+  if(sinClave.length) throw new Error('Falta la Clave SAT en el catálogo de: '+sinClave.join(', ')+'. No se timbró nada.');
+
   var conceptosXML = items.map(function(it){
     var imp = (it.precio * it.qty).toFixed(2);
-    return '<cfdi:Concepto ClaveProdServ="'+(it.clave_sat||'51201500')+'" '+
+    return '<cfdi:Concepto ClaveProdServ="'+claveSatDeItem_(it)+'" '+
       'Cantidad="'+it.qty+'" ClaveUnidad="H87" '+
       'Descripcion="'+esc(it.nombre)+'" '+
       'ValorUnitario="'+it.precio.toFixed(2)+'" '+
@@ -3615,6 +3704,8 @@ function iniciarFacturacion(){
   if(!receptor.regimen){alrt('El cliente no tiene régimen fiscal registrado','e');return;}
   if(!receptor.uso_cfdi){alrt('El cliente no tiene uso de CFDI registrado','e');return;}
   if(!receptor.cp){alrt('El cliente no tiene código postal registrado','e');return;}
+  var ventaPorFacturar=vActual;
+  if(!clavesSatListas_(vActual.items,function(){ if(vActual===ventaPorFacturar) iniciarFacturacion(); })) return;
 
   var msg = '¿Facturar la venta #'+String(vActual.id).padStart(4,'0')+' a '+receptor.nombre+'?\n'+
     'RFC: '+receptor.rfc+'\n'+
@@ -3707,7 +3798,7 @@ function renderHist(){
     rows+='<div class="sc" style="'+bg+'" onclick="ver('+vid+')">';
     rows+='<div style="flex:1;min-width:0">';
     rows+='<div style="font-weight:500;font-size:13px;'+td+'">'+v.cliente+'</div>';
-    rows+='<div class="sm">'+ff(v.fecha)+' '+(v.hora||'')+' &middot; '+v.items.length+' prod.'+(v.sucursal?' &middot; '+v.sucursal:'')+(cancelada?' &middot; <span style="color:#c00;font-weight:700">CANCELADA</span>':'')+'</div>';
+    rows+='<div class="sm">'+ff(v.fecha)+' '+(v.hora||'')+' &middot; '+v.items.length+' prod.'+(v.sucursal?' &middot; '+v.sucursal:'')+textoPedidoDeVenta_(v)+(cancelada?' &middot; <span style="color:#c00;font-weight:700">CANCELADA</span>':'')+'</div>';
     rows+='<span class="ck">'+v.clave+'</span></div>';
     rows+='<div style="text-align:right;min-width:100px">';
     rows+='<div style="font-weight:600;font-size:13px;color:'+tc+'">$'+Number(v.total).toLocaleString('es-MX',{minimumFractionDigits:2})+'</div>';
@@ -3787,7 +3878,7 @@ function buscar(){
       found=true;
       html+='<div class="sc" onclick="ver(\''+v.id+'\')">';
       html+='<div style="flex:1;min-width:0"><div style="font-weight:500">'+v.cliente+'</div>';
-      html+='<div class="sm">'+ff(v.fecha)+' · Folio #'+String(v.id).padStart(4,'0')+'</div>';
+      html+='<div class="sm">'+ff(v.fecha)+' · Folio #'+String(v.id).padStart(4,'0')+textoPedidoDeVenta_(v)+'</div>';
       html+='<span class="ck">'+v.clave+'</span></div>';
             html+='<div style="text-align:right;min-width:100px"><div style="font-weight:600;color:#185FA5">$'+Number(v.total).toLocaleString('es-MX',{minimumFractionDigits:2})+'</div>';
       html+='<button class="btn btnw" style="display:block;margin-bottom:3px;width:100%" onclick="event.stopPropagation();ver(\''+v.id+'\');imprimir()">Reimprimir</button>';
@@ -3890,6 +3981,7 @@ function facturarDesdeHistorial(id) {
   if(!venta){ alrt('Venta no encontrada','e'); return; }
   if(venta.uuid){ alrt('Esta venta ya fue facturada. UUID: '+venta.uuid,'i'); return; }
   if(!ventaFacturable_(venta)){ alrt('Esta venta está cancelada o tiene una cancelación en proceso; no se puede facturar.','e'); return; }
+  if(!clavesSatListas_(venta.items,function(){ facturarDesdeHistorial(id); })) return;
 
   // Buscar cliente en el array de clientes cargados
   var clienteHist = null;
@@ -4400,6 +4492,15 @@ function tab(t){
 /* PEDIDOS MOSTRADOR */
 function normTel(t){ return String(t||'').replace(/\D/g,''); }
 
+function idPedidoVisible_(id){ return String(id==null?'':id).replace(/[^A-Za-z0-9_-]/g,''); }
+function etiquetaPedido_(id){ return '<span style="color:#185FA5">Pedido #'+idPedidoVisible_(id)+'</span> · '; }
+// Pedido del que vino una venta: lo dice la venta recién hecha o el folio guardado en el pedido convertido.
+function textoPedidoDeVenta_(v){
+  var ids = v.pedidoId ? [v.pedidoId] : pedidos.filter(function(p){
+    return p.estado==='convertido' && String(p.folio_venta||'').trim()===String(v.id);
+  }).map(function(p){ return p.id; });
+  return ids.length ? ' &middot; <b>del pedido #'+ids.map(idPedidoVisible_).join(', #')+'</b>' : '';
+}
 function renderPedidos(){
   var cont = document.getElementById('lista-pedidos');
   var pend = pedidos.filter(function(p){ return p.estado==='pendiente' && (p.tipo||'mostrador')==='mostrador' && (p.sucursal===sucursal||!p.sucursal); });
@@ -4409,7 +4510,7 @@ function renderPedidos(){
     var tieneAnticipo = Number(p.anticipo_monto)>0;
     html+='<div class="sc" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">'+
       '<div style="display:flex;justify-content:space-between;align-items:flex-start">'+
-        '<div><div style="font-weight:600">'+p.nombre+'</div>'+
+        '<div><div style="font-weight:600">'+etiquetaPedido_(p.id)+p.nombre+'</div>'+
         (p.telefono?'<div class="sm">'+p.telefono+'</div>':'')+
         '<div class="sm">'+(p.cantidad>1?'<b>'+p.cantidad+'x</b> ':'')+p.medicamento+'</div>'+
         (tieneAnticipo?'<div class="sm" style="color:#30a46c;font-weight:600">Anticipo: $'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+' ('+(p.anticipo_metodo||'')+')</div>':'')+
@@ -4775,7 +4876,7 @@ function renderPedidosDomicilio(){
   pend.forEach(function(p){
     var tieneAnticipo = Number(p.anticipo_monto)>0;
     html+='<div class="sc" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">'+
-      '<div><div style="font-weight:600">'+p.nombre+'</div>'+
+      '<div><div style="font-weight:600">'+etiquetaPedido_(p.id)+p.nombre+'</div>'+
       (p.telefono?'<div class="sm">'+p.telefono+'</div>':'')+
       '<div class="sm">'+p.medicamento+'</div>'+
       '<div class="sm" style="color:var(--text-3)">Dirección: '+(p.direccion||'Sin dirección')+'</div>'+
