@@ -3002,10 +3002,8 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
     <div class="sat-section-label">Datos para facturación (SAT)</div>
     <div class="fr"><label>Tipo de objeto</label>
       <select id="med-tipo">
-        <option value="">— Sin especificar —</option>
-        <option value="01">01 – No objeto de impuesto</option>
-        <option value="02">02 – Sí objeto de impuesto</option>
-        <option value="03">03 – Sí objeto de impuesto, no obliga a desglose</option>
+        <option value="IVA_0">Medicamento – IVA 0%</option>
+        <option value="IVA_16">Gravado – IVA 16%</option>
       </select>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -6024,7 +6022,7 @@ function renderMeds(lista){
     var satClave=m.clave_sat||m['Clave SAT']||'';
     var satUnidad=m.clave_unidad||m['Clave Unidad']||'';
     html+='<tr>';
-    html+='<td><div class="cell-primary">'+m.nombre+'</div><div class="cell-meta">'+(m.codigo_barras?'<span class="mono">'+m.codigo_barras+'</span>':'')+(satClave?' · SAT '+satClave:'')+(satUnidad?' · '+satUnidad:'')+'</div></td>';
+    html+='<td><div class="cell-primary">'+m.nombre+'</div><div class="cell-meta">'+(m.codigo_barras?'<span class="mono">'+m.codigo_barras+'</span>':'')+(satClave?' · SAT '+satClave:'')+(satUnidad?' · '+satUnidad:'')+(m.tipo==='IVA_16'?' · IVA 16%':m.tipo==='IVA_0'?' · IVA 0%':' · sin tipo de IVA')+'</div></td>';
     html+='<td><span class="neutral-tag">'+(m.categoria||'Sin categoría')+'</span></td>';
     if(admin){
       html+='<td class="num mono">'+money(costoMty)+'</td><td class="num mono">'+money(costoSlp)+'</td>';
@@ -6071,9 +6069,11 @@ function abrirModalMed(med){
   document.getElementById('med-cat').value=med?med.categoria:'Alta especialidad';
   document.getElementById('med-notas').value=med?med.notas:'';
   // Campos SAT
-  var _tipoVal=med?(med.tipo||med.Tipo||''):''; 
-  if(_tipoVal==='1')_tipoVal='01'; if(_tipoVal==='2')_tipoVal='02'; if(_tipoVal==='3')_tipoVal='03';
-  document.getElementById('med-tipo').value=_tipoVal;
+  // Tipo de IVA (ObjetoImp 02): IVA_0 o IVA_16. Si el producto no tiene uno de esos, se obliga a elegirlo.
+  var _tipoVal=med?String(med.tipo||med.Tipo||''):'';
+  var _tipoSel=document.getElementById('med-tipo');
+  _tipoSel.value=_tipoVal;
+  if(_tipoSel.value!==_tipoVal||!_tipoVal) _tipoSel.selectedIndex=-1;
   setClaveSatInput(med?(med.clave_sat||med['Clave SAT']||''):'');
   document.getElementById('med-clave-unidad').value=med?(med.clave_unidad||med['Clave Unidad']||'H87'):'H87';
   document.getElementById('med-codigo-barras').value=med?(med.codigo_barras||med['codigo_barras']||''):'';
@@ -6103,6 +6103,7 @@ function guardarMedicamento(){
   var codigo_barras=document.getElementById('med-codigo-barras').value.trim();
   var editId=document.getElementById('med-editando-id').value;
   if(!nombre||(!precio&&!precio_mty&&!precio_slp)){medAlrt('Nombre y precio son obligatorios','e');return;}
+  if(tipo!=='IVA_0'&&tipo!=='IVA_16'){medAlrt('Elige el tipo de objeto: Medicamento – IVA 0% o Gravado – IVA 16%','e');return;}
   var btn=document.getElementById('btn-guardar-med');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
   apiPostViaJSONP({accion:editId?'editar_medicamento':'guardar_medicamento',id:editId,nombre:nombre,precio:precio,costo:costo,costo_mty:costo_mty,costo_slp:costo_slp,precio_mty:precio_mty,precio_slp:precio_slp,categoria:categoria,notas:notas,codigo_barras:codigo_barras,tipo:tipo,clave_sat:clave_sat,clave_unidad:clave_unidad},function(err,res){

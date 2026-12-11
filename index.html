@@ -3381,7 +3381,7 @@ function renderTicket(v) {
 // ── Clave SAT de cada partida: siempre la del catálogo de medicamentos ──
 // Orden: lote de la venta → medicamento; ventas viejas sin lote_id: número de lote + nombre, y al
 // final el nombre exacto. Si no hay una única clave de 8 dígitos, devuelve '' y no se factura.
-function claveSatDeItem_(it){
+function medicamentosDeItem_(it){
   var norm=function(s){ return String(s==null?'':s).trim().toLowerCase(); };
   var ids={}, hay=false;
   function usar(l){ if(l.med_id){ ids[String(l.med_id)]=true; hay=true; } }
@@ -3389,11 +3389,48 @@ function claveSatDeItem_(it){
   if(!hay && it.loteNum) lotes.forEach(function(l){ if(norm(l.lote)===norm(it.loteNum) && norm(l.medicamento)===norm(it.nombre)) usar(l); });
   var meds=medicamentos.filter(function(m){ return hay && ids[String(m.id)]; });
   if(!meds.length) meds=medicamentos.filter(function(m){ return norm(m.nombre) && norm(m.nombre)===norm(it.nombre); });
-  var claves=meds.map(function(m){ return String(m.clave_sat||'').trim(); });
-  return claves.length && /^\d{8}$/.test(claves[0]) && claves.every(function(c){ return c===claves[0]; }) ? claves[0] : '';
+  return meds;
 }
+// Un único valor válido entre los medicamentos de la partida; si no, ''.
+function datoUnicoDeItem_(it, leer, valido){
+  var v=medicamentosDeItem_(it).map(leer);
+  return v.length && valido(v[0]) && v.every(function(x){ return x===v[0]; }) ? v[0] : '';
+}
+function claveSatDeItem_(it){
+  return datoUnicoDeItem_(it,function(m){ return String(m.clave_sat||'').trim(); },function(v){ return /^\d{8}$/.test(v); });
+}
+// Tipo de IVA del catálogo: IVA_0 → tasa 0%, IVA_16 → tasa 16% (ambos ObjetoImp 02). Otro valor: sin tasa.
+function tasaIvaDeItem_(it){
+  return datoUnicoDeItem_(it,function(m){ return ({IVA_0:'0.000000',IVA_16:'0.160000'})[String(m.tipo||'').trim()]||''; },function(v){ return !!v; });
+}
+function claveUnidadDeItem_(it){
+  return datoUnicoDeItem_(it,function(m){ return String(m.clave_unidad||'').trim().toUpperCase()||'H87'; },function(v){ return /^[A-Z0-9]{2,3}$/.test(v); });
+}
+// Partidas a las que les falta un dato fiscal del catálogo (Clave SAT, tipo de IVA o clave de unidad).
 function productosSinClaveSat_(items){
-  return (items||[]).filter(function(it){ return !claveSatDeItem_(it); }).map(function(it){ return it.nombre||'Producto sin nombre'; });
+  return (items||[]).map(function(it){
+    var falta=[];
+    if(!claveSatDeItem_(it)) falta.push('Clave SAT');
+    if(!tasaIvaDeItem_(it)) falta.push('tipo de IVA');
+    if(!claveUnidadDeItem_(it)) falta.push('clave de unidad');
+    return falta.length ? (it.nombre||'Producto sin nombre')+' (falta '+falta.join(', ')+')' : '';
+  }).filter(Boolean);
+}
+// Igual que el servidor: el precio incluye IVA. Al 16%, base = importe / 1.16 en centavos e IVA = importe − base,
+// así el total del CFDI es exactamente el del ticket.
+function calcularIvaConceptosPOS_(lineas){
+  var tasas={}, subtotal=0, iva=0;
+  var conceptos=lineas.map(function(l){
+    var bruto=Math.round(Number(l.precio)*Number(l.qty)*100);
+    var base=Number(l.tasa)>0 ? Math.round(bruto/(1+Number(l.tasa))) : bruto;
+    var impuesto=bruto-base, unitario=base/Number(l.qty)/100;
+    subtotal+=base; iva+=impuesto;
+    if(!tasas[l.tasa]) tasas[l.tasa]={base:0,importe:0};
+    tasas[l.tasa].base+=base; tasas[l.tasa].importe+=impuesto;
+    return {importe:(base/100).toFixed(2), iva:(impuesto/100).toFixed(2), tasa:l.tasa,
+      valor_unitario:Math.abs(unitario*100-Math.round(unitario*100))<1e-7 ? unitario.toFixed(2) : unitario.toFixed(6)};
+  });
+  return {conceptos:conceptos, tasas:tasas, subtotal:subtotal, iva:iva, total:subtotal+iva};
 }
 // true si todas las partidas tienen Clave SAT. Si falta alguna, vuelve a leer el catálogo (por si se
 // acaba de registrar) y continúa sólo si ya está completa; si no, avisa y no se factura.
@@ -3406,8 +3443,8 @@ function clavesSatListas_(items, continuar){
     medicamentos=d.medicamentos;
     var faltan=productosSinClaveSat_(items);
     if(!faltan.length){ continuar(); return; }
-    alert('No se puede facturar todavía. Falta la Clave SAT en el catálogo de:\n\n• '+faltan.join('\n• ')+
-      '\n\nRegístrala en Admin → Medicamentos y vuelve a pulsar Facturar. No se timbró nada.');
+    alert('No se puede facturar todavía. Falta la Clave SAT o el tipo de IVA en el catálogo de:\n\n• '+faltan.join('\n• ')+
+      '\n\nRegístralo en Admin → Medicamentos y vuelve a pulsar Facturar. No se timbró nada.');
   });
   return false;
 }
@@ -3426,16 +3463,30 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
   }
 
   var sinClave = productosSinClaveSat_(items);
-  if(sinClave.length) throw new Error('Falta la Clave SAT en el catálogo de: '+sinClave.join(', ')+'. No se timbró nada.');
+  if(sinClave.length) throw new Error('Falta la Clave SAT o el tipo de IVA en el catálogo de: '+sinClave.join(', ')+'. No se timbró nada.');
 
-  var conceptosXML = items.map(function(it){
-    var imp = (it.precio * it.qty).toFixed(2);
+  var calculo = calcularIvaConceptosPOS_(items.map(function(it){ return {precio:it.precio, qty:it.qty, tasa:tasaIvaDeItem_(it)}; }));
+  if(calculo.total !== Math.round(Number(total)*100)){
+    throw new Error('El total de los productos ($'+(calculo.total/100).toFixed(2)+') no coincide con el total de la venta ($'+Number(total).toFixed(2)+'). No se factura hasta revisarlo.');
+  }
+  subtotal = (calculo.subtotal/100).toFixed(2);
+  var totalCfdi = (calculo.total/100).toFixed(2);
+  var traslado = function(base,tasa,importe){ return '<cfdi:Traslado Base="'+base+'" Impuesto="002" TipoFactor="Tasa" TasaOCuota="'+tasa+'" Importe="'+importe+'"/>'; };
+
+  var conceptosXML = items.map(function(it,i){
+    var cc = calculo.conceptos[i];
     return '<cfdi:Concepto ClaveProdServ="'+claveSatDeItem_(it)+'" '+
-      'Cantidad="'+it.qty+'" ClaveUnidad="H87" '+
+      'Cantidad="'+it.qty+'" ClaveUnidad="'+claveUnidadDeItem_(it)+'" '+
       'Descripcion="'+esc(it.nombre)+'" '+
-      'ValorUnitario="'+it.precio.toFixed(2)+'" '+
-      'Importe="'+imp+'" ObjetoImp="01"/>';
+      'ValorUnitario="'+cc.valor_unitario+'" '+
+      'Importe="'+cc.importe+'" ObjetoImp="02">'+
+      '<cfdi:Impuestos><cfdi:Traslados>'+traslado(cc.importe,cc.tasa,cc.iva)+'</cfdi:Traslados></cfdi:Impuestos>'+
+      '</cfdi:Concepto>';
   }).join('');
+  var impuestosXML = '<cfdi:Impuestos TotalImpuestosTrasladados="'+(calculo.iva/100).toFixed(2)+'"><cfdi:Traslados>'+
+    Object.keys(calculo.tasas).sort().map(function(tasa){
+      return traslado((calculo.tasas[tasa].base/100).toFixed(2),tasa,(calculo.tasas[tasa].importe/100).toFixed(2));
+    }).join('')+'</cfdi:Traslados></cfdi:Impuestos>';
 
   var xml =
     '<?xml version="1.0" encoding="UTF-8"?>'+
@@ -3452,7 +3503,7 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
         if(!fp) throw new Error('La forma de pago "'+((dominante&&dominante.metodo)||'sin dato')+'" no se puede facturar como pago de contado (PUE). Revisa esta venta con tu contador.');
         return fp;
       })()+'" '+
-      'SubTotal="'+subtotal+'" Moneda="MXN" Total="'+subtotal+'" '+
+      'SubTotal="'+subtotal+'" Moneda="MXN" Total="'+totalCfdi+'" '+
       'TipoDeComprobante="I" Exportacion="01" MetodoPago="PUE" '+
       'LugarExpedicion="64610">'+
     '<cfdi:Emisor Rfc="SSM180928AQ7" Nombre="SOLMEDIX SOLUCIONES MEDICAS" RegimenFiscal="601"/>'+
@@ -3463,6 +3514,7 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
       'RegimenFiscalReceptor="'+esc(String(cliente.regimen))+'" '+
       'UsoCFDI="'+esc(cliente.uso_cfdi)+'"/>'+
     '<cfdi:Conceptos>'+conceptosXML+'</cfdi:Conceptos>'+
+    impuestosXML+
     '</cfdi:Comprobante>';
 
   return xml;
