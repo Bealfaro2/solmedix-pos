@@ -1028,6 +1028,15 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
       <div id="fis-content-view" style="display:none">
         <p><a href="venta-status/panel-cotejo.html">Consultar cotejo de comprobantes ficticios</a></p>
 
+        <!-- Solicitudes de factura sin confirmar (UNCERTAIN) -->
+        <div id="fis-cfdi-pendiente" style="margin:8px 0 14px;padding:12px;border:1px solid rgba(148,163,184,.35);border-radius:8px">
+          <strong>Factura sin confirmar</strong>
+          <p style="font-size:13px;margin:6px 0">Escribe el folio de la venta para ver qué contestó el timbrador. Si quedó pendiente de confirmación, verifica primero en el portal del SAT y después registra aquí lo que encontraste.</p>
+          <input id="fis-cfdi-folio" placeholder="Folio de la venta (ej. 1529)" style="max-width:220px">
+          <button type="button" class="btn" onclick="cfdiPendienteConsultar()">Ver estado</button>
+          <div id="fis-cfdi-res" style="margin-top:8px;font-size:13px"></div>
+        </div>
+
         <!-- Header bar período + sucursal -->
         <div class="fiscal-header-bar module-toolbar">
           <label>Período:</label>
@@ -11731,6 +11740,72 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
   };
 })();
 var FIS = FiscalModule;
+
+// ── Factura sin confirmar: consulta y resolución después de verificar en el SAT ──
+var CFDI_ESTADOS_ADMIN = {
+  NO_OPERATION:'Sin solicitud de timbrado registrada',
+  READY:'Se estaba enviando (pudo interrumpirse)', SENDING:'Se estaba enviando (pudo interrumpirse)',
+  UNCERTAIN:'Pendiente de confirmación: no se sabe si se emitió',
+  REJECTED:'Rechazada por el timbrador; no se emitió. Se puede volver a facturar',
+  DISCARDED:'Verificada en el SAT como no emitida. Se puede volver a facturar',
+  CONFIRMED:'Factura emitida', COMPLETED:'Factura emitida y archivada'
+};
+function cfdiLinea_(caja, etiqueta, valor){
+  var p=document.createElement('div');
+  var b=document.createElement('strong'); b.textContent=etiqueta+': ';
+  p.appendChild(b); p.appendChild(document.createTextNode(valor==null||valor===''?'—':String(valor)));
+  caja.appendChild(p);
+}
+function cfdiPendienteConsultar(){
+  var folio=document.getElementById('fis-cfdi-folio').value.trim().replace(/^#/,'');
+  var caja=document.getElementById('fis-cfdi-res');
+  if(!folio){ caja.textContent='Escribe el folio de la venta.'; return; }
+  caja.textContent='Consultando...';
+  var sesion=authToken;
+  apiPostViaJSONP({accion:'ver_operacion_cfdi',venta_id:folio},function(err,res){
+    if(sesion!==authToken) return;
+    caja.textContent='';
+    if(err||!res||!res.ok){ caja.textContent='No se pudo consultar: '+((res&&(res.error||res.auth_reason))||(err&&err.message)||'error desconocido'); return; }
+    cfdiLinea_(caja,'Venta','#'+res.venta_id);
+    cfdiLinea_(caja,'Estado',CFDI_ESTADOS_ADMIN[res.estado_operacion]||res.estado_operacion);
+    if(res.uuid) cfdiLinea_(caja,'UUID',res.uuid);
+    var p=res.ultimo_resultado_pax;
+    if(p){
+      cfdiLinea_(caja,'Última respuesta del timbrador',(p.fecha||'')+' · etapa '+(p.etapa||'—')+' · HTTP '+(p.http==null?'sin respuesta':p.http)+(p.codigo?' · '+p.codigo:''));
+      cfdiLinea_(caja,'Mensaje',p.mensaje);
+    }
+    if(res.intentos_previos&&res.intentos_previos.length) cfdiLinea_(caja,'Intentos anteriores',res.intentos_previos.length);
+    if(res.resolucion) cfdiLinea_(caja,'Resuelta',res.resolucion.fecha+' · '+res.resolucion.resultado+' · '+res.resolucion.nota);
+    if(!res.puede_resolver) return;
+    var f=document.createElement('div'); f.style.marginTop='8px';
+    f.innerHTML='<div style="margin-bottom:6px">Antes de registrar, busca la factura en el portal del SAT (facturas emitidas por SOLMEDIX, RFC del cliente y fecha de la venta).</div>'+
+      '<textarea id="fis-cfdi-nota" rows="2" style="width:100%;max-width:520px" placeholder="Nota: qué revisaste en el SAT, fecha y quién"></textarea>'+
+      '<div style="margin:6px 0"><input id="fis-cfdi-uuid" placeholder="UUID (sólo si sí se emitió)" style="max-width:340px"></div>';
+    var no=document.createElement('button'); no.type='button'; no.className='btn'; no.textContent='No se emitió (permitir volver a facturar)';
+    var si=document.createElement('button'); si.type='button'; si.className='btn'; si.textContent='Sí se emitió (registrar UUID)'; si.style.marginLeft='6px';
+    no.onclick=function(){ cfdiPendienteResolver(res.venta_id,'NO_EMITIDA'); };
+    si.onclick=function(){ cfdiPendienteResolver(res.venta_id,'EMITIDA'); };
+    f.appendChild(no); f.appendChild(si); caja.appendChild(f);
+  });
+}
+function cfdiPendienteResolver(folio, resultado){
+  var nota=document.getElementById('fis-cfdi-nota').value.trim();
+  var uuid=document.getElementById('fis-cfdi-uuid').value.trim();
+  if(nota.length<10){ alert('Escribe una nota (mínimo 10 caracteres) con lo que verificaste en el SAT.'); return; }
+  if(resultado==='EMITIDA'&&!uuid){ alert('Escribe el UUID que aparece en el SAT.'); return; }
+  var texto=resultado==='NO_EMITIDA'
+    ? '¿Confirmas que verificaste en el SAT que la venta #'+folio+' NO tiene factura? Se permitirá volver a facturarla.'
+    : '¿Confirmas que la venta #'+folio+' SÍ tiene la factura '+uuid+' en el SAT? Se registrará ese UUID en la venta. El XML y el PDF habrá que descargarlos del SAT.';
+  if(!confirm(texto)) return;
+  var sesion=authToken;
+  apiPostViaJSONP({accion:'resolver_cfdi_incierto',venta_id:folio,resultado:resultado,nota:nota,uuid:uuid},function(err,res){
+    if(sesion!==authToken) return;
+    if(err){ alert('Sin respuesta del servidor. Vuelve a consultar el estado antes de repetir.'); return; }
+    if(!res||!res.ok){ alert('No se guardó: '+((res&&(res.error||res.auth_reason))||'error desconocido')); return; }
+    alert(res.estado_operacion==='DISCARDED' ? 'Listo. La venta #'+folio+' se puede volver a facturar.' : 'Listo. Se registró el UUID '+res.uuid+' en la venta #'+folio+'.');
+    cfdiPendienteConsultar();
+  });
+}
 </script>
 
 <!-- ═══════════════════════════ INTELIGENCIA DE NEGOCIO ════════════════════════════ -->

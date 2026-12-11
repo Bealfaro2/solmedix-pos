@@ -3272,6 +3272,21 @@ function receptorDeVenta_(v){
   return null;
 }
 function receptorCompleto_(c){ return !!(c && c.rfc && c.regimen && c.uso_cfdi && c.cp); }
+// Catálogo c_UsoCFDI del SAT (CFDI 4.0): regímenes permitidos por uso. Igual que en el servidor.
+// '' si el uso de CFDI corresponde al régimen del receptor; si no, el motivo.
+function usoCfdiIncompatible_(c){
+  var gi=['601','603','606','612','620','621','622','623','624','625','626'], d=['605','606','607','608','611','612','614','615','625'];
+  var todos=['601','603','605','606','607','608','610','611','612','614','615','616','620','621','622','623','624','625','626'], m={};
+  ['G01','G02','G03','I01','I02','I03','I04','I05','I06','I07','I08'].forEach(function(u){ m[u]=gi; });
+  ['D01','D02','D03','D04','D05','D06','D07','D08','D09','D10'].forEach(function(u){ m[u]=d; });
+  m.S01=todos; m.CP01=todos; m.CN01=['605'];
+  var rfc=String(c&&c.rfc||'').trim().toUpperCase(), regimen=String(c&&c.regimen||'').trim(), uso=String(c&&c.uso_cfdi||'').trim().toUpperCase();
+  if(rfc==='XAXX010101000' && (regimen!=='616' || uso!=='S01')) return 'Para el RFC genérico XAXX010101000 el régimen debe ser 616 y el uso de CFDI S01. Corrige los datos del cliente; no se timbró nada.';
+  var permitidos=m[uso];
+  if(!regimen || !permitidos || permitidos.indexOf(regimen)>=0) return '';
+  var usos=Object.keys(m).filter(function(u){ return m[u].indexOf(regimen)>=0; });
+  return 'El uso de CFDI '+uso+' no se permite con el régimen fiscal '+regimen+'. Para ese régimen se puede usar: '+usos.join(', ')+'. Corrige los datos del cliente; no se timbró nada.';
+}
 function ventaFacturable_(v){
   if(!v) return false;
   if(v.uuid) return false;
@@ -3487,6 +3502,8 @@ function mensajeEstadoFiscal_(res) {
   if (motivoPdf) correo = ' ' + motivoPdf;
   if (res.estado_operacion === 'CONFIRMED') return 'Factura emitida. Su registro o archivos pueden seguir pendientes. No vuelvas a timbrar.' + correo;
   if (res.estado_operacion === 'COMPLETED') return 'Factura emitida y archivada. No vuelvas a timbrar.' + correo;
+  if (res.estado_operacion === 'REJECTED') return 'El timbrador rechazó la solicitud; no se emitió factura. ' + (res.motivo ? res.motivo : 'Corrige los datos fiscales y vuelve a facturar.');
+  if (res.estado_operacion === 'DISCARDED') return 'Admin verificó en el SAT que no se emitió factura. Puedes volver a facturar.';
   if (res.estado_operacion === 'NO_OPERATION') return 'Todavía no aparece una operación registrada. Si ya enviaste la solicitud, consulta nuevamente antes de cualquier otro intento.';
   return 'Timbrado pendiente de confirmación. Requiere revisión; no vuelvas a timbrar.';
 }
@@ -3509,6 +3526,12 @@ function ofrecerConsultaTimbradoPOS_(ventaId,btnFac,onExito) {
       consulta.remove();
       delete btnFac._consultaFiscal;
       if (onExito) onExito(uuid);
+    },function(){
+      // Rechazo seguro o "no emitida" verificado por Admin: se puede volver a facturar.
+      consulta.remove();
+      delete btnFac._consultaFiscal;
+      btnFac.disabled = false;
+      btnFac.innerHTML = '⚡ Facturar';
     });
   };
 }
@@ -3522,7 +3545,7 @@ function estadoSolicitudFiscalLocal_(folio){
   try { return sessionStorage.getItem(claveSolicitudFiscal_(folio)); }
   catch (error) { return 'ilegible'; }
 }
-function consultarEstadoVentaPOS_(ventaId,boton,alCompletar){
+function consultarEstadoVentaPOS_(ventaId,boton,alCompletar,alLiberar){
   var facturar = !alCompletar && boton.parentElement && boton.parentElement.querySelector('[data-facturar-fila]');
   if (facturar) facturar.disabled = true;
   var token = tokenConciliacionVigenteLocal();
@@ -3538,8 +3561,13 @@ function consultarEstadoVentaPOS_(ventaId,boton,alCompletar){
     }
     boton.disabled = false;
     if (!alCompletar && boton.isConnected === false) return;
+    var liberable = !!(res && res.ok === true && !res.uuid && (res.estado_operacion === 'REJECTED' || res.estado_operacion === 'DISCARDED'));
+    if (liberable) {
+      foliosConSolicitudFiscal.delete(String(ventaId));
+      try { sessionStorage.removeItem(claveSolicitudFiscal_(ventaId)); } catch (error) { /* Si falla, sigue bloqueada. */ }
+    }
     var estadoLocal = estadoSolicitudFiscalLocal_(ventaId);
-    if (facturar && estadoLocal === null && res && res.ok === true && res.estado_operacion === 'NO_OPERATION' && !res.uuid) {
+    if (facturar && estadoLocal === null && res && res.ok === true && (res.estado_operacion === 'NO_OPERATION' || liberable) && !res.uuid) {
       facturar.disabled = false;
       facturar.title = 'Facturar esta venta';
     }
@@ -3558,6 +3586,7 @@ function consultarEstadoVentaPOS_(ventaId,boton,alCompletar){
     if (!alCompletar && boton.nextElementSibling) boton.nextElementSibling.textContent=mensaje;
     alrt(mensaje,confirmado && !conflicto?'s':'i',true);
     if (!conflicto && confirmado && res.estado_operacion==='COMPLETED' && alCompletar) alCompletar(res.uuid);
+    if (liberable && estadoLocal === null && alLiberar) alLiberar();
   });
 }
 
@@ -3704,6 +3733,8 @@ function iniciarFacturacion(){
   if(!receptor.regimen){alrt('El cliente no tiene régimen fiscal registrado','e');return;}
   if(!receptor.uso_cfdi){alrt('El cliente no tiene uso de CFDI registrado','e');return;}
   if(!receptor.cp){alrt('El cliente no tiene código postal registrado','e');return;}
+  var usoIncompatible=usoCfdiIncompatible_(receptor);
+  if(usoIncompatible){alrt(usoIncompatible,'e');return;}
   var ventaPorFacturar=vActual;
   if(!clavesSatListas_(vActual.items,function(){ if(vActual===ventaPorFacturar) iniciarFacturacion(); })) return;
 
@@ -4075,6 +4106,11 @@ function facturarDesdeHistorial(id) {
       }
       if(!datosCompletos(clienteHist)){
         alrt('Selecciona un receptor con datos fiscales completos.','e');
+        return;
+      }
+      var usoIncompatibleHist=usoCfdiIncompatible_(clienteHist);
+      if(usoIncompatibleHist){
+        alrt(usoIncompatibleHist,'e');
         return;
       }
       modal.remove();
