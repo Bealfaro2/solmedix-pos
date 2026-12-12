@@ -4743,8 +4743,15 @@ function guardarCliente(){
   if(typeof sesionPermiteEnviar_==='function'&&!sesionPermiteEnviar_('guardar_cliente'))return;
   var btn=document.getElementById('btn-gc');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
-  apiPost({accion:'guardar_cliente',nombre:nombre,telefono:document.getElementById('m-tel').value.trim(),rfc:document.getElementById('m-rfc').value.trim().toUpperCase(),correo:document.getElementById('m-correo').value.trim(),regimen:document.getElementById('m-regimen').value,uso_cfdi:document.getElementById('m-uso').value,direccion:document.getElementById('m-direccion').value.trim(),cp:document.getElementById('m-cp').value.trim(),sucursal:sucursal},function(err){
-    if(err&&err.sesionVencida){btn.disabled=false;btn.textContent='Guardar cliente';return;}
+  apiPost({accion:'guardar_cliente',nombre:nombre,telefono:document.getElementById('m-tel').value.trim(),rfc:document.getElementById('m-rfc').value.trim().toUpperCase(),correo:document.getElementById('m-correo').value.trim(),regimen:document.getElementById('m-regimen').value,uso_cfdi:document.getElementById('m-uso').value,direccion:document.getElementById('m-direccion').value.trim(),cp:document.getElementById('m-cp').value.trim(),sucursal:sucursal},function(err,res){
+    if(err||!res||res.ok!==true){
+      // Sólo hay éxito si el servidor confirma (res.ok === true); si no, no se agrega a la lista local.
+      btn.disabled=false;btn.textContent='Guardar cliente';
+      if(err&&err.sesionVencida)return;
+      malrt(err?'No se pudo confirmar que el cliente se guardó ('+err.message+'). Revisa la lista de clientes antes de volver a intentarlo.'
+        :'No se guardó el cliente: '+((res&&res.error)||'el servidor no lo confirmó')+'.','e');
+      return;
+    }
     clientes.push({nombre:nombre,telefono:document.getElementById('m-tel').value.trim(),rfc:document.getElementById('m-rfc').value.trim().toUpperCase(),correo:document.getElementById('m-correo').value.trim(),regimen:document.getElementById('m-regimen').value,uso_cfdi:document.getElementById('m-uso').value,direccion:document.getElementById('m-direccion').value.trim(),cp:document.getElementById('m-cp').value.trim()});
     renderListaClientes();
     document.getElementById('cli').value=nombre;
