@@ -3318,11 +3318,13 @@ function authGuardarSesion(res) {
   authToken = (res && res.token) || '';
   authExpira = Number((res && res.expira) || 0);
   if (!authToken) console.warn('[AUTH SHADOW] El backend no devolvió token; la operación continúa porque aún no hay enforcement.');
+  if (typeof sesionIniciada_ === 'function') sesionIniciada_(res);
 }
 function authLimpiarSesion() {
   generacionSesionAdmin++;
   authToken='';
   authExpira=0;
+  if (typeof sesionTerminada_ === 'function') sesionTerminada_();
 }
 function authData(data, cliente) {
   var d = {};
@@ -3338,6 +3340,178 @@ function authUrl(url, cliente) {
   url += sep + 'auth_client=' + encodeURIComponent(cliente);
   return url;
 }
+
+// ── Sesión vencida (cierre etapa 1) ───────────────────────────
+// Antes de enviar algo a Apps Script se revisa que la sesión siga vigente. Si venció o está por
+// vencer, no se envía nada: se pide volver a entrar en una ventana encima de la pantalla (lo
+// capturado se conserva) y la operación NO se repite sola. Si el servidor responde que el token
+// venció, se avisa y nunca se entrega como éxito. La duración de la sesión (8 h) no cambia.
+var SESION_MARGEN_MS = 2 * 60 * 1000;   // "por vencer": se pide volver a entrar antes de enviar
+var SESION_AVISO_MS = 10 * 60 * 1000;   // aviso previo
+var SESION_TEXTO_VENCIDA = 'Tu sesión venció, vuelve a entrar';
+var SESION_PERFILES = { admin:'Administrador', mty:'Sucursal Monterrey', slp:'Sucursal San Luis P.', mty_ventas:'Ventas Monterrey', slp_ventas:'Ventas San Luis P.' };
+var sesionPerfil = '';
+var sesionVencidaServidor = false;
+var sesionRenovando = false;
+var sesionVigilancia = null;
+function sesionIniciada_(res) {
+  sesionVencidaServidor = false;
+  sesionPerfil = authToken ? String((res && res.perfil) || '') : '';
+  if (sesionVigilancia === null && sesionPerfil) sesionVigilancia = setInterval(sesionRevisar_, 30000);
+  sesionMostrar_('sesion-vencida', false);
+  sesionRevisar_();
+}
+function sesionTerminada_() {
+  sesionPerfil = '';
+  sesionVencidaServidor = false;
+  if (sesionVigilancia !== null) { clearInterval(sesionVigilancia); sesionVigilancia = null; }
+  sesionMostrar_('sesion-aviso', false);
+  sesionMostrar_('sesion-vencida', false);
+}
+function sesionNecesitaEntrar_() {
+  if (!sesionPerfil) return false;
+  return sesionVencidaServidor || !authToken || !(Number(authExpira) - Date.now() > SESION_MARGEN_MS);
+}
+function accionDeUrl_(url) {
+  var m = /[?&]accion=([^&]*)/.exec(url);
+  if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+  m = /[?&]_data=([^&]*)/.exec(url);
+  if (m) { try { return String(JSON.parse(decodeURIComponent(m[1])).accion || ''); } catch (e2) {} }
+  return '';
+}
+function errorSesionVencida_() {
+  var e = new Error(SESION_TEXTO_VENCIDA + '. No se hizo ningún cambio; lo que capturaste sigue en pantalla.');
+  e.sesionVencida = true;
+  return e;
+}
+// true si se puede enviar; si no, pide volver a entrar y devuelve false.
+function sesionPermiteEnviar_(accion) {
+  if (accion === 'verificar_acceso' || !sesionNecesitaEntrar_()) return true;
+  sesionPedirEntrada_();
+  return false;
+}
+// Para los envíos: si hay que volver a entrar, no envía y avisa al que llamó con un error.
+function sesionBloquea_(destino, callback) {
+  var accion;
+  if (typeof destino === 'string') {
+    if (destino.indexOf(API_URL) !== 0) return false;
+    accion = accionDeUrl_(destino);
+  } else {
+    accion = String((destino && destino.accion) || '');
+  }
+  if (sesionPermiteEnviar_(accion)) return false;
+  callback(errorSesionVencida_());
+  return true;
+}
+// Si el servidor rechazó por sesión (token vencido o inválido), avisa y devuelve el error.
+function sesionErrorDeRespuesta_(res) {
+  if (!sesionPerfil || !res || res.ok !== false) return null;
+  var vencida = res.codigo === 'SESION_INVALIDA' ||
+    (res.codigo === 'AUTH_REQUIRED' && /token|firma|formato|payload/i.test(String(res.auth_reason || '')));
+  if (!vencida) return null;
+  sesionVencidaServidor = true;
+  sesionPedirEntrada_();
+  return errorSesionVencida_();
+}
+function sesionRevisarRespuesta_(callback) {
+  return function(err, res) {
+    var e = err ? null : sesionErrorDeRespuesta_(res);
+    if (e) callback(e); else callback(err, res);
+  };
+}
+function sesionMostrar_(id, visible) {
+  var n = document.getElementById(id);
+  if (n) n.style.display = visible ? (id === 'sesion-vencida' ? 'flex' : 'block') : 'none';
+}
+function sesionNodo_(tag, id, estilo, texto) {
+  var n = document.createElement(tag);
+  if (id) n.id = id;
+  n.setAttribute('style', estilo);
+  if (texto) n.textContent = texto;
+  return n;
+}
+function sesionRevisar_() {
+  if (!sesionPerfil) return;
+  if (sesionNecesitaEntrar_()) { sesionPedirEntrada_(); return; }
+  var resta = Number(authExpira) - Date.now() - SESION_MARGEN_MS;
+  if (resta > SESION_AVISO_MS - SESION_MARGEN_MS) { sesionMostrar_('sesion-aviso', false); return; }
+  if (!document.getElementById('sesion-aviso')) {
+    var aviso = sesionNodo_('div', 'sesion-aviso', 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99998;max-width:560px;margin:0 auto;background:#fff7e6;border:1px solid #f0b429;color:#7a4b00;border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.15)', '');
+    aviso.appendChild(sesionNodo_('span', 'sesion-aviso-texto', '', ''));
+    var b = sesionNodo_('button', 'sesion-aviso-btn', 'margin-left:10px;padding:5px 10px;border:1px solid #7a4b00;background:transparent;color:#7a4b00;border-radius:6px;font-weight:bold;cursor:pointer', 'Volver a entrar ahora');
+    b.type = 'button';
+    b.onclick = function() { sesionPedirEntrada_(); };
+    aviso.appendChild(b);
+    document.body.appendChild(aviso);
+  }
+  document.getElementById('sesion-aviso-texto').textContent = 'Tu sesión vence en ' + Math.max(1, Math.ceil(resta / 60000)) +
+    ' min. Puedes volver a entrar ahora sin perder lo que llevas capturado.';
+  sesionMostrar_('sesion-aviso', true);
+}
+function sesionPedirEntrada_() {
+  if (!document.getElementById('sesion-vencida')) {
+    var m = sesionNodo_('div', 'sesion-vencida', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(17,24,39,.55);display:none;align-items:center;justify-content:center;padding:16px', '');
+    var caja = sesionNodo_('div', '', 'background:#fff;border-radius:12px;max-width:380px;width:100%;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)', '');
+    caja.setAttribute('role', 'dialog');
+    caja.setAttribute('aria-modal', 'true');
+    caja.appendChild(sesionNodo_('h3', 'sesion-vencida-titulo', 'margin:0 0 8px;font-size:18px;color:#111827', SESION_TEXTO_VENCIDA));
+    caja.appendChild(sesionNodo_('p', 'sesion-vencida-texto', 'margin:0 0 14px;font-size:14px;line-height:1.4;color:#374151', ''));
+    var pwd = sesionNodo_('input', 'sesion-vencida-pwd', 'width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9d3e6;border-radius:8px;font-size:15px', '');
+    pwd.type = 'password';
+    pwd.placeholder = 'Contraseña';
+    pwd.setAttribute('autocomplete', 'current-password');
+    pwd.onkeydown = function(ev) { if (ev && ev.key === 'Enter') sesionRenovar_(); };
+    caja.appendChild(pwd);
+    caja.appendChild(sesionNodo_('div', 'sesion-vencida-err', 'display:none;margin-top:8px;font-size:13px;color:#b91c1c', ''));
+    var btn = sesionNodo_('button', 'sesion-vencida-btn', 'margin-top:14px;width:100%;padding:11px;border:0;border-radius:8px;background:#2f4f9a;color:#fff;font-size:15px;font-weight:bold;cursor:pointer', 'Entrar');
+    btn.type = 'button';
+    btn.onclick = function() { sesionRenovar_(); };
+    caja.appendChild(btn);
+    m.appendChild(caja);
+    document.body.appendChild(m);
+  }
+  var vencida = sesionNecesitaEntrar_(), quien = SESION_PERFILES[sesionPerfil] || sesionPerfil;
+  document.getElementById('sesion-vencida-titulo').textContent = vencida ? SESION_TEXTO_VENCIDA : 'Renueva tu sesión';
+  document.getElementById('sesion-vencida-texto').textContent = vencida
+    ? 'Lo que tenías capturado sigue en pantalla y no se envió nada. Escribe la contraseña de ' + quien +
+      ' para seguir. Al entrar, revisa tus datos y vuelve a presionar el botón de la operación: no se repite sola.'
+    : 'Escribe la contraseña de ' + quien + ' para renovar tu sesión. Lo que llevas capturado sigue en pantalla.';
+  sesionMostrar_('sesion-aviso', false);
+  sesionMostrar_('sesion-vencida', true);
+  try { document.getElementById('sesion-vencida-pwd').focus(); } catch (e) {}
+}
+function sesionRenovar_() {
+  if (sesionRenovando) return;
+  var pwd = document.getElementById('sesion-vencida-pwd'), err = document.getElementById('sesion-vencida-err'), btn = document.getElementById('sesion-vencida-btn');
+  function fallo(msg) { err.textContent = msg; err.style.display = 'block'; }
+  if (!pwd.value) { fallo('Escribe tu contraseña.'); return; }
+  var perfil = sesionPerfil;
+  sesionRenovando = true;
+  btn.disabled = true;
+  btn.textContent = 'Entrando...';
+  err.style.display = 'none';
+  sesionEnviarAcceso_({ accion:'verificar_acceso', perfil:perfil, password:pwd.value }, function(e, res) {
+    sesionRenovando = false;
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+    if (!perfil || sesionPerfil !== perfil) return;   // se cerró la sesión mientras tanto
+    if (e || !res || !res.ok) { fallo('Sin conexión. Verifica tu internet.'); return; }
+    if (!res.valido || !res.token || (res.perfil && res.perfil !== perfil)) { pwd.value = ''; fallo('Contraseña incorrecta.'); return; }
+    pwd.value = '';
+    authGuardarSesion(res);
+    sesionMostrar_('sesion-vencida', false);
+    sesionRenovada_();
+  });
+}
+function sesionEnviarAcceso_(data, callback) { apiPostViaJSONP(data, callback); }
+function sesionRenovada_() {
+  // Panel de Sofía: retoma las consultas que se pausaron al vencer la sesión.
+  var secSofia = document.getElementById('sec-sofia');
+  if (!perfilActual || !secSofia || secSofia.style.display === 'none') return;
+  cargarConversacionesSofia();
+  if (sofClienteActual) sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre);
+}
+window.addEventListener('focus', function() { sesionRevisar_(); });
 var APPS_SCRIPT_URL = API_URL; // alias para módulo fiscal — misma URL que API_URL (v40)
 var PWD_HASH = btoa('Suzuki18&');
 var ventas=[], clientes=[], medicamentos=[], lotes=[], compras=[], caja=[];
@@ -3430,6 +3604,8 @@ function cerrarSesion() {
   document.getElementById('login-perfil').value='';
 }
 function jsonp(url, callback) {
+  if (typeof sesionBloquea_ === 'function' && sesionBloquea_(url, callback)) return;
+  if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
   window[cbName] = function(data) {
     delete window[cbName];
@@ -3448,6 +3624,8 @@ function apiGet(accion, callback) {
   jsonp(API_URL+'?accion='+accion+'&t='+Date.now(), callback);
 }
 function apiPost(data, callback) {
+  if (typeof sesionBloquea_ === 'function' && sesionBloquea_(data, callback)) return;
+  if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
   fetch(API_URL, {
     method: 'POST',
     mode: 'cors',
@@ -3744,11 +3922,13 @@ function sofIniciarAutoRefresh() {
   setInterval(function() {
     var secSofia = document.getElementById('sec-sofia');
     if (!secSofia || secSofia.style.display === 'none') return;
+    if (typeof sesionNecesitaEntrar_ === 'function' && sesionNecesitaEntrar_()) return;   // sesión vencida: pausa
     if (sofClienteActual) sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre);
   }, 60000);
   setInterval(function() {
     var secSofia = document.getElementById('sec-sofia');
     if (!secSofia || secSofia.style.display === 'none') return;
+    if (typeof sesionNecesitaEntrar_ === 'function' && sesionNecesitaEntrar_()) return;   // sesión vencida: pausa
     cargarConversacionesSofia();
   }, 180000);
 }
@@ -4227,6 +4407,8 @@ function sofEnviarAvisoLlegada() {
 }
 var ACCIONES_SIN_REINTENTO = ['enviar_comando_sofia', 'reactivar_chat_sofia', 'registrar_baja', 'revertir_baja'];
 function apiPostViaJSONP(data, callback, _intentoReintento) {
+  if (typeof sesionBloquea_ === 'function' && sesionBloquea_(data, callback)) return;
+  if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
   data = authData(data, 'admin');
   var encoded = encodeURIComponent(JSON.stringify(data));
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
@@ -6544,11 +6726,13 @@ function cerrarModalBorrar(e){if(e.target===document.getElementById('modal-borra
 function cerrarModalBorrarBtn(){document.getElementById('modal-borrar-overlay').classList.remove('show');ventaABorrar=null;}
 function confirmarBorrado(){
   if(!ventaABorrar)return;
+  if(typeof sesionPermiteEnviar_==='function'&&!sesionPermiteEnviar_('borrar_venta'))return;
   var btn=document.getElementById('btn-confirmar-borrar');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Borrando...';
   var venta = ventas.find(function(v){ return String(v.id)===String(ventaABorrar); });
   var venta=ventas.find(function(v){return String(v.id)===String(ventaABorrar);});
   apiPost({accion:'borrar_venta',id:ventaABorrar},function(err){
+    if(err&&err.sesionVencida){btn.disabled=false;btn.textContent='Si, borrar venta';return;}
     // Revertir descuento de lotes
     if(venta && venta.items){
       venta.items.forEach(function(it){
@@ -11688,6 +11872,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
     function filtrarBanco(val) { _renderBanco(val); }
   function _get(params, cb) {
     if (perfilActual !== 'admin') return;
+    if (typeof sesionPermiteEnviar_ === 'function' && !sesionPermiteEnviar_(params.accion)) { cb(errorSesionVencida_(), null); return; }
     var sesionSolicitud = generacionSesionAdmin;
     var cargaSolicitud = st.cargaDeclaracion;
     var accion = params.accion;
@@ -11707,7 +11892,7 @@ console.log('PRIMER BUFFER:', JSON.stringify(buffer[0]));
       if (perfilActual === 'admin' && sesionSolicitud === generacionSesionAdmin && cargaSolicitud === st.cargaDeclaracion) cb(error, data);
     }
     var timeout = setTimeout(function() { terminar(new Error('Timeout'), null); }, 30000);
-    window[cbName] = function(data) { terminar(null, data); };
+    window[cbName] = function(data) { var e = typeof sesionErrorDeRespuesta_ === 'function' ? sesionErrorDeRespuesta_(data) : null; terminar(e, e ? null : data); };
     var s = document.createElement('script');
     s.id = 'sc_' + cbName;
     s.src = authUrl(url + '&callback=' + cbName, 'admin');
