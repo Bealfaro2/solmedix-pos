@@ -220,7 +220,7 @@
       <div class="success-screen">
         <div class="success-icon">✓</div>
         <h2>¡Factura generada!</h2>
-        <p id="success-msg">Tu CFDI fue timbrado correctamente. También enviamos los archivos a tu correo electrónico.</p>
+        <p id="success-msg">Tu CFDI fue timbrado correctamente.</p>
 
         <div id="uuid-box" class="success-panel" style="display:none">
           <div class="eyebrow">UUID del CFDI · Folio Fiscal</div>
@@ -474,14 +474,19 @@ function enviarAutofactura(datos, btn) {
         ? 'PDF y XML disponibles para descarga inmediata.'
         : hayXml
           ? 'El XML está disponible. El PDF no pudo generarse automáticamente.'
-          : 'Los archivos fueron enviados por correo, pero no pudieron prepararse para descarga inmediata.';
+          : res.correo_estado === 'ACEPTADO_POR_MAILAPP'
+            ? 'Los archivos fueron enviados por correo, pero no pudieron prepararse para descarga inmediata.'
+            : 'Los archivos no pudieron prepararse para descarga inmediata. Escríbenos al 55 1660-9658 con tu folio y te los hacemos llegar.';
       dw.style.display = (hayPdf || hayXml || _verificacionSat) ? 'block' : 'none';
     } else {
       dw.style.display = 'none';
     }
 
     var msg = 'Tu CFDI fue timbrado correctamente.';
-    if (_correoFactura) msg += ' También enviamos el PDF y XML a ' + _correoFactura + '.';
+    // Solo se dice que se envió si el servidor confirma que MailApp aceptó el correo.
+    if (_correoFactura) msg += res.correo_estado === 'ACEPTADO_POR_MAILAPP'
+      ? ' Enviamos tu factura a ' + _correoFactura + '.'
+      : ' No pudimos enviarla por correo; descarga tu PDF y XML aquí.';
     document.getElementById('success-msg').textContent = msg;
     setStep(3);
   };

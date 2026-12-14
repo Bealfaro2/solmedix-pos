@@ -1037,6 +1037,16 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
           <div id="fis-cfdi-res" style="margin-top:8px;font-size:13px"></div>
         </div>
 
+        <!-- Reenviar una factura ya emitida por correo (solo Admin) -->
+        <div id="fis-cfdi-reenvio" style="margin:8px 0 14px;padding:12px;border:1px solid rgba(148,163,184,.35);border-radius:8px">
+          <strong>Reenviar factura por correo</strong>
+          <p style="font-size:13px;margin:6px 0">Envía el PDF y el XML archivados de una factura ya emitida. Escribe el folio de la venta o el UUID, y el correo de destino.</p>
+          <input id="fis-reenvio-ref" placeholder="Folio (ej. 1512) o UUID" style="max-width:300px">
+          <input id="fis-reenvio-correo" type="email" placeholder="Correo de destino" style="max-width:260px">
+          <button type="button" class="btn" id="fis-reenvio-btn" onclick="cfdiReenviarCorreo()">Reenviar</button>
+          <div id="fis-reenvio-res" style="margin-top:8px;font-size:13px"></div>
+        </div>
+
         <!-- Header bar período + sucursal -->
         <div class="fiscal-header-bar module-toolbar">
           <label>Período:</label>
@@ -11971,6 +11981,25 @@ function cfdiPendienteConsultar(){
     no.onclick=function(){ cfdiPendienteResolver(res.venta_id,'NO_EMITIDA'); };
     si.onclick=function(){ cfdiPendienteResolver(res.venta_id,'EMITIDA'); };
     f.appendChild(no); f.appendChild(si); caja.appendChild(f);
+  });
+}
+function cfdiReenviarCorreo(){
+  var ref=document.getElementById('fis-reenvio-ref').value.trim().replace(/^#/,'');
+  var correo=document.getElementById('fis-reenvio-correo').value.trim();
+  var caja=document.getElementById('fis-reenvio-res'), btn=document.getElementById('fis-reenvio-btn');
+  if(!ref||!correo){ caja.textContent='Escribe el folio o UUID y el correo.'; return; }
+  var esUuid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ref);
+  if(!confirm('¿Reenviar la factura '+(esUuid?'con UUID '+ref:'de la venta #'+ref)+' a '+correo+'?')) return;
+  var datos={accion:'reenviar_correo_cfdi',correo:correo,confirmado:'true'};
+  if(esUuid) datos.uuid=ref; else datos.venta_id=ref;
+  var sesion=authToken;
+  btn.disabled=true; caja.textContent='Enviando...';
+  apiPostViaJSONP(datos,function(err,res){
+    if(sesion!==authToken) return;
+    btn.disabled=false;
+    if(err){ caja.textContent='Sin respuesta del servidor. No sabemos si se envió: revisa el estado antes de repetir.'; return; }
+    if(!res||!res.ok){ caja.textContent='No se envió: '+((res&&(res.error||res.auth_reason||res.codigo))||'error desconocido'); return; }
+    caja.textContent='Listo. Se envió la factura '+res.uuid+' (venta #'+res.venta_id+') a '+res.correo+'.';
   });
 }
 function cfdiPendienteResolver(folio, resultado){
