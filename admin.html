@@ -4201,6 +4201,7 @@ function sofAbrirHilo(numero, nombre) {
       if (!esRefrescoMismoChat) body.innerHTML = '<div class="es">Error al cargar el hilo</div>';
       return;
     }
+    sofRevisarArchivoPendiente(numero, res.hilo);
     if (esRefrescoMismoChat && res.hilo.length <= sofHiloLength) { sofCargarEstatus(numero); return; }   // sin mensajes nuevos: solo se actualizan los estados
 
     var cercaDelFinal = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
@@ -4258,6 +4259,24 @@ function cargarCredencialPanelSofia() {
     else console.warn('[Sofía] No se pudo obtener la credencial del panel:', (d && (d.codigo || d.error)) || err);
   });
 }
+// Aviso de archivo enviado: se queda hasta que el archivo aparece en el hilo de ese cliente.
+var sofArchivoPendiente = null;
+function sofContarArchivoEnHilo(hilo, nombreArchivo) {
+  return (hilo || []).filter(function(m){
+    return String((m && m.respuesta_sofia) || '').indexOf(nombreArchivo) >= 0 || String((m && m.mensaje_cliente) || '').indexOf(nombreArchivo) >= 0;
+  }).length;
+}
+function sofRevisarArchivoPendiente(numero, hilo) {
+  var p = sofArchivoPendiente;
+  if (!p || p.numero !== numero) return;
+  var estado = document.getElementById('sof-status');
+  if (sofContarArchivoEnHilo(hilo, p.nombreArchivo) > p.previas) {
+    sofArchivoPendiente = null;
+    if (estado.textContent === p.texto) estado.textContent = '';
+  } else if (!estado.textContent) {
+    estado.textContent = p.texto;
+  }
+}
 function sofAdjuntarArchivo(input) {
   if (!sofClienteActual) { alert('Selecciona primero una conversación'); return; }
   var file = input.files[0];
@@ -4283,8 +4302,10 @@ function sofAdjuntarArchivo(input) {
     .then(function(r){ return r.json(); })
     .then(function(res){
       if (res && res.ok) {
-        status.textContent = 'Archivo enviado';
-        setTimeout(function(){ sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre); status.textContent=''; }, 1200);
+        sofArchivoPendiente = { numero: sofClienteActual.numero, nombreArchivo: file.name, previas: sofContarArchivoEnHilo(sofHiloDatos, file.name),
+          texto: 'Archivo enviado a ' + (sofClienteActual.nombre || sofClienteActual.numero) + ': ' + file.name + '. Este aviso queda hasta que aparezca en el chat.' };
+        status.textContent = sofArchivoPendiente.texto;
+        setTimeout(function(){ sofAbrirHilo(sofClienteActual.numero, sofClienteActual.nombre); }, 1200);
       } else {
         status.textContent = 'Error: ' + ((res && res.error) || 'desconocido');
       }

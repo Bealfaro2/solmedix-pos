@@ -435,6 +435,24 @@ function fetchPanel(url, opciones) {
   });
 }
 
+// Aviso de archivo enviado: se queda hasta que el archivo aparece en el hilo de ese cliente.
+var chatArchivoPendiente = null;
+function chatContarArchivoEnHilo(hilo, nombreArchivo) {
+  return (hilo || []).filter(function(m){
+    return String((m && m.respuesta_sofia) || '').indexOf(nombreArchivo) >= 0 || String((m && m.mensaje_cliente) || '').indexOf(nombreArchivo) >= 0;
+  }).length;
+}
+function chatRevisarArchivoPendiente(numero, hilo) {
+  var p = chatArchivoPendiente;
+  if (!p || p.numero !== numero) return;
+  var estado = document.getElementById('estado-envio');
+  if (chatContarArchivoEnHilo(hilo, p.nombreArchivo) > p.previas) {
+    chatArchivoPendiente = null;
+    if (estado.textContent === p.texto) estado.textContent = '';
+  } else if (!estado.textContent) {
+    estado.textContent = p.texto;
+  }
+}
 function adjuntarArchivo(input) {
   if (!clienteActual) { alert('Selecciona un chat primero'); return; }
   var file = input.files[0];
@@ -460,8 +478,10 @@ function adjuntarArchivo(input) {
     .then(function(r){ return r.json(); })
     .then(function(res){
       if (res && res.ok) {
-        estado.textContent = 'Archivo enviado';
-        setTimeout(function(){ abrirChat(clienteActual.numero, clienteActual.nombre); estado.textContent=''; }, 1000);
+        chatArchivoPendiente = { numero: clienteActual.numero, nombreArchivo: file.name, previas: chatContarArchivoEnHilo(hiloDatos, file.name),
+          texto: 'Archivo enviado a ' + (clienteActual.nombre || clienteActual.numero) + ': ' + file.name + '. Este aviso queda hasta que aparezca en el chat.' };
+        estado.textContent = chatArchivoPendiente.texto;
+        setTimeout(function(){ abrirChat(clienteActual.numero, clienteActual.nombre); }, 1000);
       } else {
         estado.textContent = 'Error: ' + ((res && res.error) || 'desconocido');
       }
@@ -1067,6 +1087,7 @@ function abrirChat(numero, nombre) {
       return;
     }
     if (!clienteActual || clienteActual.numero !== numero) return;   // el usuario ya cambió de chat
+    chatRevisarArchivoPendiente(numero, res.hilo);
     if (esRefrescoMismoChat && res.hilo.length <= chatHiloLength) { cargarEstatus(numero); return; }   // sin mensajes nuevos: solo se actualizan los estados
 
     var cercaDelFinal = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
