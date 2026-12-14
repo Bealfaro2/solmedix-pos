@@ -5006,7 +5006,7 @@ function convertirPedido(id){
 
   // ── 1) separar el texto del pedido en renglones (uno por producto) ──
   var texto = String(p.medicamento||'').trim();
-  var partes = texto.split(/\r?\n|;|\s\+\s|,(?!\d)/).map(function(x){ return x.trim(); }).filter(Boolean);
+  var partes = texto.split(/\r?\n|;|\s\+\s/).map(function(x){ return x.trim(); }).filter(Boolean);
   if(!partes.length) partes = [texto];
   var cantPed = Math.max(1, parseInt(p.cantidad)||1);
 
@@ -5023,20 +5023,31 @@ function convertirPedido(id){
   lineas.forEach(function(l){ if(!l.qty) l.qty = unico ? cantPed : 1; l.qtyAsumida = (!unico && l.original===l.nombre); });
 
   // ── 3) buscar cada renglón en el catálogo (si hay duda, NO se adivina) ──
+  // Palabras que Sofía o el catálogo agregan para describir la presentación: no cuentan al comparar.
+  // Las cifras (50 mg, 2 ml, 28, 2.5) sí: pedido y producto deben tener exactamente las mismas.
+  var PALABRAS_DESCRIPTIVAS = {};
+  ('solucion soluciones sol inyectable inyectables iny ampolleta ampolletas amp amps ampula ampulas frasco frascos fco fcos '+
+   'caja cajas con en de c tableta tabletas tabs tab comprimido comprimidos comps comp capsula capsulas caps '+
+   'jeringa jeringas pieza piezas').split(' ').forEach(function(w){ PALABRAS_DESCRIPTIVAS[w] = true; });
+  function tokensCatalogo(s){
+    return normTxt(s).trim().split(' ').filter(function(t){ return t && !PALABRAS_DESCRIPTIVAS[t]; });
+  }
+  function cifrasDe(toks){
+    var u = {}; toks.forEach(function(t){ if(/^\d/.test(t)) u[t] = true; });
+    return Object.keys(u).sort().join(' ');
+  }
   function buscarEnCatalogo(nombre){
-    var q = normTxt(nombre).trim(); if(!q) return {estado:'sin'};
-    var toks = q.split(' ');
+    var toks = tokensCatalogo(nombre); if(!toks.length) return {estado:'sin'};
+    var q = toks.join(' '), cifras = cifrasDe(toks);
     var cands = medicamentos.filter(function(m){
-      var n = normTxt(m.nombre);
+      var mt = tokensCatalogo(m.nombre), n = ' '+mt.join(' ')+' ';
+      if(cifrasDe(mt)!==cifras) return false;
       return toks.every(function(t){ return /^\d/.test(t) ? n.indexOf(' '+t+' ')>=0 : n.indexOf(' '+t)>=0; });
     });
     if(!cands.length) return {estado:'sin'};
-    var exacto = cands.filter(function(m){ return normTxt(m.nombre).trim()===q; });
-    if(exacto.length===1) return {estado:'ok', med:exacto[0]};
     if(cands.length===1) return {estado:'ok', med:cands[0]};
-    var extra = function(m){ return normTxt(m.nombre).trim().split(' ').length; };
-    cands.sort(function(a,b){ return extra(a)-extra(b); });
-    if(extra(cands[0])<extra(cands[1])) return {estado:'ok', med:cands[0]};
+    var exacto = cands.filter(function(m){ return tokensCatalogo(m.nombre).join(' ')===q; });
+    if(exacto.length===1) return {estado:'ok', med:exacto[0]};
     return {estado:'ambiguo', cands:cands.slice(0,4)};
   }
 
