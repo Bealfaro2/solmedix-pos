@@ -4311,8 +4311,13 @@ function facturarDesdeHistorial(id) {
     '<div style="background:var(--bg-2);border-radius:12px;padding:24px;max-width:420px;width:90%;box-shadow:var(--shadow-lg)">' +
     '<div style="font-weight:700;font-size:15px;margin-bottom:6px">¿A quién facturamos?</div>' +
     '<div style="font-size:12px;color:var(--text-2);margin-bottom:12px">Venta #'+String(id).padStart(4,'0')+' — '+venta.cliente+' — $'+Number(venta.total).toLocaleString('es-MX',{minimumFractionDigits:2})+'</div>' +
-    headerContent +
-    '<select id="sel-cli-fac" style="width:100%;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.3);background:var(--bg-3);color:var(--text-1);margin-bottom:16px;display:none">'+opciones+'</select>' +
+    '<div id="receptor-fac">'+headerContent+'</div>' +
+    '<div id="buscador-fac" style="display:none;margin-bottom:16px">' +
+    '<input id="bus-cli-fac" type="text" autocomplete="off" placeholder="Buscar por nombre o RFC" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.3);background:var(--bg-3);color:var(--text-1)">' +
+    '<div id="lista-cli-fac" style="max-height:220px;overflow-y:auto;margin-top:4px;border-radius:8px;border:1px solid rgba(148,163,184,.3);font-size:12px"></div>' +
+    '</div>' +
+    // El select guarda al elegido; ya no se ve (lo maneja el buscador).
+    '<div style="display:none"><select id="sel-cli-fac" style="width:100%;padding:8px;border-radius:8px;border:1px solid rgba(148,163,184,.3);background:var(--bg-3);color:var(--text-1);margin-bottom:16px;display:none">'+opciones+'</select></div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end">' +
     botonesContent +
     '</div></div>';
@@ -4328,7 +4333,83 @@ function facturarDesdeHistorial(id) {
       // Mostrar y activar el botón confirmar
       var btnConf = document.getElementById('btn-confirmar-fac');
       if(btnConf) { btnConf.disabled = sel.value === ''; sel.onchange = function(){ btnConf.disabled = sel.value === ''; }; btnConf.style.display = ''; btnConf.textContent = '⚡ Facturar seleccionado'; }
+      abrirBuscadorReceptor(sel, btnConf);
     };
+  }
+
+  // Buscador: filtra por nombre o RFC sin distinguir acentos ni mayúsculas, en orden alfabético
+  function abrirBuscadorReceptor(sel, btnConf){
+    var caja = document.getElementById('buscador-fac'), campo = document.getElementById('bus-cli-fac');
+    var lista = document.getElementById('lista-cli-fac'), datos = document.getElementById('receptor-fac');
+    if(!caja || !campo || !lista || !datos || !btnConf) return;
+    var todos = clientesConRFC.map(function(c,idx){
+      return { c:c, idx:idx, orden:normalizarTexto(c.nombre).trim(), texto:normalizarTexto(c.nombre+' '+c.rfc) };
+    }).sort(function(a,b){ return a.orden.localeCompare(b.orden,'es') || a.idx-b.idx; });
+    var visibles = [], activo = -1;
+    function marcar(){
+      for(var i=0;i<lista.children.length;i++) lista.children[i].style.background = i===activo ? 'rgba(24,95,165,.35)' : '';
+      if(activo>=0 && lista.children[activo]) lista.children[activo].scrollIntoView({block:'nearest'});
+    }
+    function pintar(){
+      var palabras = normalizarTexto(campo.value).split(/\s+/).filter(Boolean);
+      visibles = todos.filter(function(t){ return palabras.every(function(p){ return t.texto.indexOf(p)>=0; }); });
+      activo = palabras.length && visibles.length ? 0 : -1;
+      lista.innerHTML = visibles.map(function(t,i){
+        return '<div data-i="'+i+'" style="padding:7px 10px;cursor:pointer">'+escAM(t.c.nombre)+' — '+escAM(t.c.rfc)+'</div>';
+      }).join('') || '<p style="padding:7px 10px;margin:0;color:var(--text-2)">Sin coincidencias</p>';
+      lista.style.display = '';
+      lista.scrollTop = 0;
+      marcar();
+    }
+    function fijar(valor){
+      sel.value = valor;
+      sel.onchange();
+      btnConf.style.opacity = btnConf.disabled ? '.5' : '';
+    }
+    function quitar(){
+      fijar('');
+      datos.innerHTML = '<div style="background:var(--bg-3);border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px;color:var(--text-2)">Busca y elige al receptor.</div>';
+    }
+    function elegir(i){
+      var t = visibles[i];
+      if(!t) return;
+      fijar(String(t.idx));
+      campo.value = t.c.nombre;
+      lista.style.display = 'none';
+      datos.innerHTML =
+        '<div style="background:var(--bg-3);border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px">' +
+        '<div><strong>'+escAM(t.c.nombre)+'</strong></div>' +
+        '<div style="color:var(--text-2)">RFC: '+escAM(t.c.rfc)+'</div>' +
+        '<div style="color:var(--text-2)">Régimen: '+escAM(t.c.regimen)+'</div>' +
+        '<div style="color:var(--text-2)">Uso CFDI: '+escAM(t.c.uso_cfdi)+'</div>' +
+        '<div style="color:var(--text-2)">CP: '+escAM(t.c.cp)+'</div>' +
+        '</div>';
+    }
+    campo.oninput = function(){ quitar(); pintar(); }; // si cambia el texto, hay que volver a elegir
+    campo.onkeydown = function(ev){
+      if(ev.key==='Enter'){
+        ev.preventDefault();
+        if(lista.style.display!=='none') elegir(activo); // Enter sólo elige; nunca factura
+      } else if(ev.key==='ArrowDown' || ev.key==='ArrowUp'){
+        ev.preventDefault();
+        if(lista.style.display==='none' || !visibles.length) return;
+        activo = ev.key==='ArrowDown' ? Math.min(activo+1,visibles.length-1) : Math.max(activo-1,0);
+        marcar();
+      }
+    };
+    lista.onclick = function(ev){
+      var fila = ev.target.closest('[data-i]');
+      if(fila) elegir(Number(fila.getAttribute('data-i')));
+    };
+    if(defaultIdx >= 0){ // este caso no tenía "Cancelar"; sin elegir a nadie no habría cómo salir
+      btnCambiar.textContent = 'Cancelar';
+      btnCambiar.style.display = '';
+      btnCambiar.onclick = function(){ modal.remove(); };
+    }
+    caja.style.display = '';
+    quitar();
+    pintar();
+    campo.focus();
   }
 
   // Botón confirmar
