@@ -2065,6 +2065,8 @@ function iniciar() {
 
   apiGet('pedidos', function(err, data) {
     if (!err && data) pedidos = data.pedidos || [];
+    // Si la lectura no llegó, la lista lo recuerda para no decir "Sin pedidos pendientes".
+    pedidos.cargaFallida = !(!err && data && Array.isArray(data.pedidos));
     onCargado();
   });
   apiGet('clientes', function(err, data) {
@@ -2098,6 +2100,7 @@ function onCargado() {
     document.getElementById('msel').innerHTML = '<option value="">Sin conexion - usa Otro</option><option value="__c__">+ Otro medicamento...</option>';
     document.getElementById('lista').innerHTML = '<div class="es">Sin conexion al servidor</div>';
   }
+  renderPedidos(); renderPedidosDomicilio();
 }
 
 function pad(n) { return String(n).padStart(2,'0'); }
@@ -2111,12 +2114,12 @@ function setSyncStatus(t,m) {
 function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
   var pending=5, done=0;
-  function check(){ done++; if(done>=pending){ cargarSelectMeds(); renderHist(); renderListaClientes(); renderPedidos(); setSyncStatus('ok','Conectado'); } }
+  function check(){ done++; if(done>=pending){ cargarSelectMeds(); renderHist(); renderListaClientes(); renderPedidos(); renderPedidosDomicilio(); setSyncStatus('ok','Conectado'); } }
   apiGet('clientes',     function(e,d){ if(!e&&d) clientes=d.clientes||[]; check(); });
   apiGet('ventas',       function(e,d){ if(!e&&d) ventas=(d.ventas||[]).reverse(); check(); });
   apiGet('medicamentos', function(e,d){ if(!e&&d) medicamentos=d.medicamentos||[]; check(); });
   apiGet('lotes',        function(e,d){ if(!e&&d) lotes=d.lotes||[]; check(); });
-  apiGet('pedidos',      function(e,d){ if(!e&&d) pedidos=d.pedidos||[]; check(); });
+  apiGet('pedidos',      function(e,d){ if(!e&&d) pedidos=d.pedidos||[]; pedidos.cargaFallida=!(!e&&d&&Array.isArray(d.pedidos)); check(); });
 }
 
 function onBarcodeInput() {
@@ -3634,6 +3637,9 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
   var fecha = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+'T'+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
 
   var esc = function(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+  // Nombre del receptor como lo pide el SAT (CFDI40145): mayúsculas, sin espacios al inicio, al final
+  // ni dobles. Se conservan los acentos y la Ñ.
+  var nombreSat = function(s){ return String(s||'').replace(/\s+/g,' ').trim().toUpperCase(); };
 
   var subtotal = items.reduce(function(s,it){ return s + it.precio * it.qty; }, 0).toFixed(2);
   if(!items.length) throw new Error('La venta no tiene productos.');
@@ -3688,7 +3694,7 @@ function construirXMLPOS(cliente, items, total, folio, pagos) {
     '<cfdi:Emisor Rfc="SSM180928AQ7" Nombre="SOLMEDIX SOLUCIONES MEDICAS" RegimenFiscal="601"/>'+
     '<cfdi:Receptor '+
       'Rfc="'+esc(cliente.rfc)+'" '+
-      'Nombre="'+esc(cliente.nombre)+'" '+
+      'Nombre="'+esc(nombreSat(cliente.nombre))+'" '+
       'DomicilioFiscalReceptor="'+esc(cliente.cp)+'" '+
       'RegimenFiscalReceptor="'+esc(String(cliente.regimen))+'" '+
       'UsoCFDI="'+esc(cliente.uso_cfdi)+'"/>'+
@@ -4867,6 +4873,7 @@ function textoPedidoDeVenta_(v){
 function renderPedidos(){
   var cont = document.getElementById('lista-pedidos');
   var pend = pedidos.filter(function(p){ return p.estado==='pendiente' && (p.tipo||'mostrador')==='mostrador' && (p.sucursal===sucursal||!p.sucursal); });
+  if(pedidos.cargaFallida){ cont.innerHTML='<div class="es">No se pudieron cargar los pedidos. Presiona Actualizar para reintentar.</div>'; return; }
   if(!pend.length){ cont.innerHTML='<div class="es">Sin pedidos pendientes</div>'; return; }
   var html='';
   pend.forEach(function(p){
@@ -5245,6 +5252,7 @@ function seleccionarPedomMed(nombre){
 function renderPedidosDomicilio(){
   var cont = document.getElementById('lista-pedidos-domicilio');
   var pend = pedidos.filter(function(p){ return p.estado==='pendiente' && p.tipo==='domicilio' && (p.sucursal===sucursal||!p.sucursal); });
+  if(pedidos.cargaFallida){ cont.innerHTML='<div class="es">No se pudieron cargar los pedidos. Presiona Actualizar para reintentar.</div>'; return; }
   if(!pend.length){ cont.innerHTML='<div class="es">Sin envíos pendientes</div>'; return; }
   var html='';
   pend.forEach(function(p){
@@ -5716,6 +5724,11 @@ function guardarApertura() {
         document.getElementById('modal-apertura').classList.remove('show');
         document.getElementById('caja-bloqueo').style.display = 'none';
         document.getElementById('sistema').style.display = 'block';
+        // La apertura quedó confirmada: ya se puede vender, salvo que haya una venta pendiente de revisión.
+        var btnVenta = document.getElementById('btn-guardar');
+        if (btnVenta && btnVenta.textContent !== 'Venta pendiente de revisión') {
+          btnVenta.disabled = false; btnVenta.title = ''; btnVenta.style.opacity = '1';
+        }
         actualizarBtnCaja();
       } else {
         cajaAlrt('ap-alrt',err.message || 'Movimiento sin confirmar; conserva los datos.','e');

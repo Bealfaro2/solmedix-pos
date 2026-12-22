@@ -384,7 +384,7 @@ function renderVentaInfo(v) {
 ═══════════════════════════════════════════════════════════ */
 function generarFactura() {
   var rfc       = document.getElementById('inp-rfc').value.trim().toUpperCase();
-  var nombre    = document.getElementById('inp-nombre').value.trim().toUpperCase();
+  var nombre    = document.getElementById('inp-nombre').value.replace(/\s+/g,' ').trim().toUpperCase();
   var regimen   = document.getElementById('inp-regimen').value;
   var uso       = document.getElementById('inp-uso').value;
   var cp        = document.getElementById('inp-cp').value.trim();
