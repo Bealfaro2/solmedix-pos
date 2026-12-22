@@ -436,6 +436,11 @@ select option { background:var(--bg-2); color:var(--text); }
   --surface-3:#1d2b41;
   --line:rgba(148,163,184,.13);
   --line-strong:rgba(148,163,184,.22);
+  /* Nombres que usaban algunos controles y no estaban definidos (quedaban transparentes) */
+  --surface:var(--surface-2);
+  --panel:var(--bg-2);
+  --accent:var(--blue-bright);
+  --text-1:var(--text);
 }
 
 /* Superficies sólidas: menos vidrio, mejor lectura de información densa */
@@ -3524,6 +3529,9 @@ function sesionRenovada_() {
 window.addEventListener('focus', function() { sesionRevisar_(); });
 var APPS_SCRIPT_URL = API_URL; // alias para módulo fiscal — misma URL que API_URL (v40)
 var ventas=[], clientes=[], medicamentos=[], lotes=[], compras=[], caja=[];
+// Estado de la última lectura de lotes ('cargando', 'listo' o 'error'): Vencimientos no dice "Sin alertas" sin datos.
+var lotesEstado='cargando';
+function redibujarVencimientosSiAbierta_(){ var sv=document.getElementById('sec-vencimientos'); if(sv&&sv.style.display==='block') renderVencimientos(); }
 var gastosFiscales=[], gastosNF=[];
 var pagosCompras=[];
 var gfPendientes=[];
@@ -3588,6 +3596,7 @@ function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
   cargarPedidosDeVentas();
   var total=7, listo=0;
+  lotesEstado='cargando'; redibujarVencimientosSiAbierta_();
   function done(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); var sc=document.getElementById('sec-compras'); if(sc&&sc.style.display==='block') renderCompras(); var si=document.getElementById('sec-inventario')||document.getElementById('sec-lotes'); if(si&&si.style.display==='block') renderInventario(); var ccr=document.getElementById('cl-creditos'); if(ccr&&ccr.style.display==='block') renderCreditosTab(); var sbj=document.getElementById('si-bajas'); if(si&&si.style.display==='block'&&sbj&&sbj.style.display==='block') renderBajas(); var svc=document.getElementById('sec-vencimientos'); if(svc&&svc.style.display==='block') renderVencimientos(); } }
   apiGet('get_all', function(e,d){
     if(!e && d){
@@ -3599,6 +3608,8 @@ function actualizarDatos() {
       creditos=(d.creditos)||[];
       bajas=(d.bajas)||[];
     }
+    lotesEstado=(!e && d && Array.isArray(d.lotes)) ? 'listo' : 'error';
+    redibujarVencimientosSiAbierta_();
     listo=total; done();
   });
 }
@@ -4474,6 +4485,7 @@ function cargarTodo() {
   // Load config
   apiGet('config', function(e,d){ if(!e&&d) configSistema=d.config||{}; });
   var total=7, listo=0;
+  lotesEstado='cargando'; redibujarVencimientosSiAbierta_();
   function check(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); inicializarFechas(); inicializarFechasCompras(); renderReportePrecios(); } }
   setTimeout(function(){ if(listo < total){ listo=total; setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); inicializarFechas(); inicializarFechasCompras(); renderReportePrecios(); }}, 6000);
   // Carga todo en una sola petición para máxima velocidad
@@ -4489,13 +4501,15 @@ function cargarTodo() {
       pagosCompras   = (d.pagos_compras)||[];
       creditos       = (d.creditos)||[];
       bajas          = (d.bajas)||[];
+      lotesEstado = Array.isArray(d.lotes) ? 'listo' : 'error';
+      redibujarVencimientosSiAbierta_();
     }
     // Fallback individual si get_all no disponible
     else {
       apiGet('clientes',     function(e2,d2){ clientes=(d2&&d2.clientes)||[]; });
       apiGet('ventas',       function(e2,d2){ ventas=((d2&&d2.ventas)||[]).reverse(); });
       apiGet('medicamentos', function(e2,d2){ medicamentos=(d2&&d2.medicamentos)||[]; });
-      apiGet('lotes',        function(e2,d2){ lotes=(d2&&d2.lotes)||[]; });
+      apiGet('lotes',        function(e2,d2){ lotes=(d2&&d2.lotes)||[]; lotesEstado=(!e2&&d2&&Array.isArray(d2.lotes))?'listo':'error'; redibujarVencimientosSiAbierta_(); });
       apiGet('compras',      function(e2,d2){ compras=(d2&&d2.compras)||[]; });
       apiGet('gastos_fiscales',   function(e2,d2){ gastosFiscales=(d2&&d2.gastos_fiscales)||[]; });
       apiGet('gastos_no_fiscales',function(e2,d2){ gastosNF=(d2&&d2.gastos_no_fiscales)||[]; });
@@ -5760,23 +5774,44 @@ function entradaAlrt(msg, tipo) {
 /* ═══════════════════════════════════════════════
    ALERTAS DE VENCIMIENTO
 ═══════════════════════════════════════════════ */
+// Lee la fecha de vencimiento de un lote. Acepta la fecha de Sheets (como la manda el servidor,
+// p. ej. "Thu Sep 30 2027 00:00:00 GMT-0600 (…)" o "2027-09-30T06:00:00.000Z"), dd/mm/aaaa, dd/mm/aa,
+// aaaa-mm-dd y mm/aaaa (día 28, como antes). Devuelve una fecha local o null si no se puede leer.
+var MESES_FECHA_EN_ = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function leerFechaVencimiento_(valor) {
+  var s = String(valor == null ? '' : valor).trim(), m, a, me, d;
+  if (!s) return null;
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(s))) { d = +m[1]; me = +m[2]; a = +m[3]; if (m[3].length === 2) a += 2000; }
+  else if ((m = /^(\d{1,2})\/(\d{4})$/.exec(s))) { d = 28; me = +m[1]; a = +m[2]; }
+  else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T ])/.exec(s))) { a = +m[1]; me = +m[2]; d = +m[3]; }
+  else if ((m = /^[A-Za-z]{3},? ([A-Za-z]{3}) (\d{1,2}),? (\d{4})\b/.exec(s)) && MESES_FECHA_EN_[m[1].toLowerCase()]) { me = MESES_FECHA_EN_[m[1].toLowerCase()]; d = +m[2]; a = +m[3]; }
+  else return null;
+  var f = new Date(a, me - 1, d);
+  return (f.getFullYear() === a && f.getMonth() === me - 1 && f.getDate() === d) ? f : null;
+}
+function textoFechaVencimiento_(f) {
+  return String(f.getDate()).padStart(2,'0') + '/' + String(f.getMonth()+1).padStart(2,'0') + '/' + f.getFullYear();
+}
 function renderVencimientos() {
   var diasFiltro = parseInt(document.getElementById('venc-dias').value);
   if(isNaN(diasFiltro)) diasFiltro=90;
   var hoy = new Date();
   var todos = [];
+  var sinFecha = [];
 
   lotes.forEach(function(l) {
     var venc = l.fecha_vencimiento || '';
-    if (!venc) return;
-    var partes = venc.split('/');
-    var fechaVenc;
-    if (partes.length === 3) fechaVenc = new Date(partes[2], partes[1]-1, partes[0]);
-    else if (partes.length === 2) fechaVenc = new Date(partes[1], partes[0]-1, 28);
-    if (!fechaVenc || isNaN(fechaVenc.getTime())) return;
-    var diasRestantes = Math.floor((fechaVenc - hoy) / (1000*60*60*24));
+    var fechaVenc = leerFechaVencimiento_(venc);
     var costo = Number(l.costo) || 0;
     var stock = Number(l.existencias) || 0;
+    if (stock <= 0) return; // sólo lotes con existencias: lista, contadores y valor en riesgo
+    if (!fechaVenc) {
+      sinFecha.push({ lote_id:l.id, medicamento:l.medicamento, lote:l.lote, sucursal:l.sucursal||'MTY',
+        existencias:stock, fecha_vencimiento:String(venc).trim(), valorRiesgo:stock*costo });
+      return;
+    }
+    venc = textoFechaVencimiento_(fechaVenc);
+    var diasRestantes = Math.floor((fechaVenc - hoy) / (1000*60*60*24));
     todos.push({
       lote_id:l.id,
       medicamento:l.medicamento,lote:l.lote,sucursal:l.sucursal||'MTY',existencias:stock,
@@ -5786,6 +5821,8 @@ function renderVencimientos() {
 
   if (perfilActual === 'mty') todos = todos.filter(function(a){ return a.sucursal === 'MTY' || !a.sucursal; });
   if (perfilActual === 'slp') todos = todos.filter(function(a){ return a.sucursal === 'SLP'; });
+  if (perfilActual === 'mty') sinFecha = sinFecha.filter(function(a){ return a.sucursal === 'MTY' || !a.sucursal; });
+  if (perfilActual === 'slp') sinFecha = sinFecha.filter(function(a){ return a.sucursal === 'SLP'; });
 
   var vencidos=todos.filter(function(a){return a.diasRestantes<0;});
   var d30=todos.filter(function(a){return a.diasRestantes>=0&&a.diasRestantes<=30;});
@@ -5805,12 +5842,14 @@ function renderVencimientos() {
     return diasFiltro===0 ? a.diasRestantes<0 : a.diasRestantes<=diasFiltro;
   }).sort(function(a,b){ return a.diasRestantes-b.diasRestantes; });
 
-  if (!alertas.length) {
-    document.getElementById('venc-body').innerHTML='<tr><td colspan="8" class="es">Sin alertas de vencimiento para el período seleccionado</td></tr>';
+  var html='';
+  if (lotesEstado !== 'listo') {
+    document.getElementById('venc-stats').innerHTML = '';
+    document.getElementById('venc-body').innerHTML = '<tr><td colspan="8" class="es">' + (lotesEstado === 'error'
+      ? 'No se pudieron cargar los lotes. Presiona Actualizar para reintentar.' : 'Cargando lotes…') + '</td></tr>';
     return;
   }
-
-  var html='';
+  if (!alertas.length) html='<tr><td colspan="8" class="es">Sin alertas de vencimiento para el período seleccionado</td></tr>';
   alertas.forEach(function(a){
     var badgeClass=a.diasRestantes<0?'status-danger':a.diasRestantes<=30?'status-warn':'status-neutral';
     var badgeText=a.diasRestantes<0?'Vencido':a.diasRestantes+' días';
@@ -5824,6 +5863,20 @@ function renderVencimientos() {
       '<td class="num mono">$'+a.valorRiesgo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>'+
       '<td class="actions-col">'+(a.existencias>0?'<button class="btn btns" onclick="abrirModalBaja(\''+a.lote_id+'\',\'caducidad\')">Dar de baja</button>':'')+'</td></tr>';
   });
+  if (sinFecha.length) {
+    html+='<tr><td colspan="8" class="cell-primary" style="padding-top:14px">Sin fecha: '+sinFecha.length+' lote(s) con existencias y sin fecha de vencimiento legible. Captúrala en Inventario → Editar.</td></tr>';
+    sinFecha.forEach(function(a){
+      html+='<tr>'+
+        '<td><div class="cell-primary">'+a.medicamento+'</div></td>'+
+        '<td class="mono">'+a.lote+'</td>'+
+        '<td><span class="neutral-tag">'+a.sucursal+'</span></td>'+
+        '<td class="num">'+a.existencias+'</td>'+
+        '<td style="text-align:center">'+(a.fecha_vencimiento||'—')+'</td>'+
+        '<td style="text-align:center"><span class="status-pill status-neutral">Sin fecha</span></td>'+
+        '<td class="num mono">$'+a.valorRiesgo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>'+
+        '<td class="actions-col"></td></tr>';
+    });
+  }
   document.getElementById('venc-body').innerHTML=html;
 }
 /* ═══════════════════════════════════════════════
@@ -6956,6 +7009,7 @@ function confirmarBaja(){
   bajaAlrt('Registrando baja...','i');
   apiPostViaJSONP(payload, function(err,res){
     bajaEnviando=false; btn.disabled=false; btn.textContent='Registrar baja';
+    if(err && err.sesionVencida){ bajaAlrt(err.message,'e'); return; }
     if(err){ bajaAlrt('Sin respuesta del servidor. La baja pudo haberse registrado: presiona Actualizar y revisa el historial antes de reintentar.','e'); return; }
     if(!res || !res.ok){
       if(res && ['cantidad_invalida','motivo_invalido','monto_invalido','notas_obligatorias','existencias_insuficientes','duplicado','sin_permiso','lote_no_encontrado'].indexOf(res.error)>=0) sessionStorage.removeItem(clave);
@@ -8180,8 +8234,8 @@ function renderRecompra() {
     stockPorMed[nom] = (stockPorMed[nom]||0) + (Number(l.existencias)||0);
     // Detectar vencimiento próximo (< 60 días)
     if (l.fecha_vencimiento) {
-      var fv = new Date(l.fecha_vencimiento);
-      var diasVenc = Math.round((fv - hoy) / (1000*60*60*24));
+      var fv = leerFechaVencimiento_(l.fecha_vencimiento);
+      var diasVenc = fv ? Math.round((fv - hoy) / (1000*60*60*24)) : NaN;
       if (diasVenc > 0 && diasVenc <= 60) {
         if (!vencePorMed[nom] || diasVenc < vencePorMed[nom]) vencePorMed[nom] = diasVenc;
       }
