@@ -2465,6 +2465,11 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
               <tfoot id="xml-facturas-foot"></tfoot>
             </table>
           </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px">
+            <label for="entrada-sucursal" style="margin:0;font-weight:700">Sucursal que recibe la mercancía *</label>
+            <select id="entrada-sucursal" style="width:auto;min-width:220px"><option value="">— Elige MTY o SLP —</option><option value="MTY">Monterrey (MTY)</option><option value="SLP">San Luis Potosí (SLP)</option></select>
+            <strong id="entrada-sucursal-fija"></strong>
+          </div>
           <!-- Conceptos de la factura seleccionada / en proceso -->
           <div id="xml-result" style="display:none">
             <div style="font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:8px">Medicamentos en la factura seleccionada — asigna número de lote y vincula al catálogo</div>
@@ -2475,7 +2480,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
                   <th>Descripción</th>
                   <th style="width:70px;text-align:center">Cant.</th>
                   <th style="width:110px;text-align:right">Costo unit.</th>
-                  <th style="width:160px">Núm. de lote *</th>
+                  <th style="width:220px">Núm. de lote *</th>
                   <th style="width:130px">Fecha vencimiento</th>
                   <th style="width:260px">Medicamento en sistema</th>
                 </tr></thead>
@@ -2484,6 +2489,10 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             </div>
             <div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.25);border-radius:var(--radius-sm);padding:9px 12px;font-size:12px;color:#fcd34d;margin-bottom:10px">
               Atención: Verifica que cada medicamento esté correctamente vinculado. El número de lote es obligatorio.
+            </div>
+            <div id="entrada-sin-mover-panel" style="display:none;margin-bottom:10px;font-size:12px">
+              <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="entrada-sin-mover" style="width:auto" onchange="cambiarSinMover_()"/> Registrar sin mover existencias (piezas ya contadas)</label>
+              <input type="text" id="entrada-sin-mover-motivo" maxlength="200" placeholder="Motivo (obligatorio)" style="display:none;margin-top:6px"/>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end">
               <button class="btn" onclick="cancelarXmlActual()">Cancelar esta factura</button>
@@ -2500,26 +2509,26 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             <span style="font-weight:400;color:var(--text-3)">(opcional — puedes agregar uno por factura)</span>
           </div>
           <div style="font-size:11px;color:var(--text-3);margin-bottom:8px">
-            El monto del comprobante debe sumar el total de las facturas cargadas.
+            Revisa cuánto del comprobante va a cada factura. Con 0, esa factura no se paga.
             <span id="xml-total-esperado" style="color:var(--amber);font-weight:600"></span>
           </div>
           <div id="pdf-upload-zone" style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="document.getElementById('pdf-file-input').click()">
             <div id="pdf-upload-icon" style="font-size:22px">PDF</div>
             <div>
               <div id="pdf-upload-label" style="font-size:12px;color:var(--blue-bright)">Haz clic para seleccionar PDF de comprobante Albo</div>
-              <div style="font-size:10px;color:var(--text-3)">Se conciliará automáticamente en Banco Albo contra todas las facturas</div>
             </div>
             <input type="file" id="pdf-file-input" accept=".pdf" style="display:none" onchange="onPdfComprobanteFile(this)"/>
           </div>
           <!-- Lista de comprobantes cargados -->
           <div id="pdf-lista" style="margin-top:8px"></div>
+          <button type="button" class="btn btns" style="margin-top:8px;font-size:11px" onclick="agregarComprobanteManual_()">+ Comprobante sin PDF (capturar a mano)</button>
         </div>
 
         <!-- Botón final: aplicar todo al inventario -->
         <div id="xml-aplicar-panel" style="display:none;margin-top:14px">
           <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center">
             <span id="xml-aplicar-resumen" style="font-size:12px;color:var(--text-2)"></span>
-            <button class="btn" onclick="limpiarXmlTodo()">Cancelar todo</button>
+            <button class="btn" onclick="cancelarEntrada_()">Cancelar todo</button>
             <button class="btn btnp" id="btn-aplicar-entrada" onclick="aplicarEntrada()">Aplicar entrada al inventario</button>
           </div>
           <div id="entrada-alrt" style="display:none;margin-top:10px"></div>
@@ -2553,6 +2562,15 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
               </div>
             </div>
           </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px">
+            <div id="hld-cap-tipo-row" style="display:none"><label>Tipo</label><select id="hld-cap-tipo" onchange="hldCambiarTipo_();hldActualizarResumen()"><option value="transferencia">Transferencia</option><option value="nota_credito">Nota de crédito</option></select></div>
+            <div><label>Fecha del pago *</label><input type="date" id="hld-cap-fecha"/></div>
+            <div><label>Monto del comprobante ($) *</label><input type="number" id="hld-cap-monto" min="0" step="0.01" oninput="_hldReparto={};hldActualizarResumen()"/></div>
+            <div id="hld-cap-clave-row"><label>Clave de rastreo</label><input type="text" id="hld-cap-clave" maxlength="60" style="font-family:var(--mono)" oninput="hldActualizarResumen()"/></div>
+            <div id="hld-cap-nota-row" style="display:none"><label>Folio de la nota de crédito *</label><input type="text" id="hld-cap-nota" maxlength="60"/></div>
+            <div><label>Concepto</label><input type="text" id="hld-cap-concepto" maxlength="120"/></div>
+          </div>
+          <div style="font-size:11px;color:var(--text-3);margin:-8px 0 14px">Si no tienes el PDF, captura los datos a mano. Sin clave de rastreo el sistema no puede reconocer un pago repetido.</div>
           <!-- Selector de facturas a pagar -->
           <div style="font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px">② Facturas que cubre este pago</div>
           <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap">
@@ -2563,9 +2581,16 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             </div>
             <div><label>Estado pago</label>
               <select id="hld-filtro-estado" onchange="hldFiltrarFacturas()">
-                <option value="pendiente">Pendiente de pago</option>
-                <option value="parcial">Parcialmente pagado</option>
-                <option value="">Todos</option>
+                <option value="con_saldo" selected>Con saldo</option>
+                <option value="pagado">Pagadas</option>
+                <option value="">Todas</option>
+              </select>
+            </div>
+            <div id="hld-filtro-suc-row" style="display:none"><label>Sucursal</label>
+              <select id="hld-filtro-suc" onchange="hldFiltrarFacturas()">
+                <option value="">Todas</option>
+                <option value="MTY">MTY</option>
+                <option value="SLP">SLP</option>
               </select>
             </div>
           </div>
@@ -2573,7 +2598,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             <table class="tbl">
               <thead><tr>
                 <th style="width:36px"><input type="checkbox" id="hld-chk-all" onchange="hldCheckAll(this)"/></th>
-                <th>Fecha</th><th>Proveedor</th><th>Folio</th>
+                <th>Fecha</th><th>Proveedor</th><th>Folio</th><th>Sucursal</th>
                 <th style="text-align:right">Total factura</th>
                 <th style="text-align:right">Pagado</th>
                 <th style="text-align:right">Saldo</th>
@@ -2582,6 +2607,8 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
               <tbody id="hld-facturas-body"></tbody>
             </table>
           </div>
+          <div id="hld-usado" class="alrt ali" style="display:none;margin-bottom:12px;font-size:12px"></div>
+          <div id="hld-previos" class="alrt ali" style="display:none;margin-bottom:12px;font-size:12px"></div>
           <!-- Validación y resumen -->
           <div id="hld-validacion" style="background:rgba(38,51,72,.7);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:12px;display:none">
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
@@ -2593,7 +2620,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
           </div>
           <!-- Parcialidad manual -->
           <div id="hld-parcialidad-panel" style="display:none;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.3);border-radius:var(--radius);padding:12px;margin-bottom:12px">
-            <div style="font-size:12px;font-weight:700;color:#fcd34d;margin-bottom:8px">Atención: Pago parcial — indica el monto que aplica a cada factura</div>
+            <div style="font-size:12px;font-weight:700;color:#fcd34d;margin-bottom:8px">Cuánto de este comprobante va a cada factura</div>
             <div style="overflow-x:auto">
               <table class="tbl" id="hld-parcialidad-tabla">
                 <thead><tr>
@@ -2604,6 +2631,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
                 <tbody id="hld-parcialidad-body"></tbody>
               </table>
             </div>
+            <div id="hld-parc-suma" style="font-size:12px;font-weight:600;margin-top:6px"></div>
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end">
             <button class="btn" onclick="hldLimpiar()">Limpiar</button>
@@ -3234,6 +3262,11 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
   </div>
 </div>
 
+<!-- PAGO A PROVEEDOR SIN CONFIRMAR -->
+<div id="pago-pendiente" class="alrt ale" style="display:none;position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:9998;max-width:640px;background:#3b1720!important">
+  <span id="pago-pendiente-txt"></span> <button type="button" class="btn btns btnp" onclick="consultarPagoPendiente_()">Consultar resultado</button>
+</div>
+
 <!-- MODAL COMPROBANTE GASTO FISCAL -->
 <div class="overlay" id="modal-gf-comp-overlay" onclick="if(event.target===this)cerrarGfCompModal()">
   <div class="modal" style="max-width:480px">
@@ -3255,6 +3288,14 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
         </div>
       </div>
     </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="fr"><label>Fecha del pago *</label><input type="date" id="gf-cap-fecha"/></div>
+      <div class="fr"><label>Monto del comprobante ($) *</label><input type="number" id="gf-cap-monto" min="0" step="0.01" oninput="gfSugerirImporte_()"/></div>
+      <div class="fr"><label>Clave de rastreo</label><input type="text" id="gf-cap-clave" maxlength="60" oninput="gfSugerirImporte_()"/></div>
+      <div class="fr"><label>Importe para esta factura ($) *</label><input type="number" id="gf-cap-importe" min="0" step="0.01"/></div>
+    </div>
+    <div class="fr"><label>Concepto</label><input type="text" id="gf-cap-concepto" maxlength="120"/></div>
+    <div id="gf-usado" class="alrt ali" style="display:none;font-size:12px"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
       <button class="btn" onclick="cerrarGfCompModal()">Cancelar</button>
       <button class="btn btnp" id="btn-gf-comp-guardar" onclick="guardarGfComprobante()">Guardar y conciliar</button>
@@ -3531,6 +3572,13 @@ var APPS_SCRIPT_URL = API_URL; // alias para módulo fiscal — misma URL que AP
 var ventas=[], clientes=[], medicamentos=[], lotes=[], compras=[], caja=[];
 // Estado de la última lectura de lotes ('cargando', 'listo' o 'error'): Vencimientos no dice "Sin alertas" sin datos.
 var lotesEstado='cargando';
+// Si en 45 s no llegan los lotes, se dice; si la respuesta llega tarde, igual se muestra.
+var relojLotes_=null;
+function vigilarCarga_(){
+  clearTimeout(relojLotes_);
+  relojLotes_=setTimeout(function(){ if(lotesEstado!=='cargando') return; lotesEstado='error'; setSyncStatus('err','Sin respuesta'); redibujarVencimientosSiAbierta_(); }, 45000);
+}
+function estadoCarga_(e,d){ if(!e&&d) setSyncStatus('ok','Conectado'); else setSyncStatus('err', e&&e.sesionVencida?'Sesión vencida':'Sin respuesta'); }
 function redibujarVencimientosSiAbierta_(){ var sv=document.getElementById('sec-vencimientos'); if(sv&&sv.style.display==='block') renderVencimientos(); }
 var gastosFiscales=[], gastosNF=[];
 var pagosCompras=[];
@@ -3577,6 +3625,7 @@ function loginExitoso(perfil) {
     navTab('reporte');
   }
   cargarTodo();
+  if (typeof pintarPagoPendiente_ === 'function') pintarPagoPendiente_();
 }
 function mostrarErrLogin(msg) {
   var err = document.getElementById('login-err');
@@ -3596,7 +3645,7 @@ function actualizarDatos() {
   setSyncStatus('load','Actualizando...');
   cargarPedidosDeVentas();
   var total=7, listo=0;
-  lotesEstado='cargando'; redibujarVencimientosSiAbierta_();
+  lotesEstado='cargando'; redibujarVencimientosSiAbierta_(); vigilarCarga_();
   function done(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); var sc=document.getElementById('sec-compras'); if(sc&&sc.style.display==='block') renderCompras(); var si=document.getElementById('sec-inventario')||document.getElementById('sec-lotes'); if(si&&si.style.display==='block') renderInventario(); var ccr=document.getElementById('cl-creditos'); if(ccr&&ccr.style.display==='block') renderCreditosTab(); var sbj=document.getElementById('si-bajas'); if(si&&si.style.display==='block'&&sbj&&sbj.style.display==='block') renderBajas(); var svc=document.getElementById('sec-vencimientos'); if(svc&&svc.style.display==='block') renderVencimientos(); } }
   apiGet('get_all', function(e,d){
     if(!e && d){
@@ -3610,12 +3659,14 @@ function actualizarDatos() {
     }
     lotesEstado=(!e && d && Array.isArray(d.lotes)) ? 'listo' : 'error';
     redibujarVencimientosSiAbierta_();
-    listo=total; done();
+    listo=total; done(); estadoCarga_(e,d);
+    if (typeof redibujarCredito_ === 'function') redibujarCredito_();
   });
 }
 function cerrarSesion() {
   revisionHistorialBajas++; bajas=[]; renderBajas();
   perfilActual='';
+  if (typeof pintarPagoPendiente_ === 'function') pintarPagoPendiente_();
   authLimpiarSesion();
   if(typeof FiscalModule !== 'undefined') FiscalModule.onLogout();
   document.getElementById('sistema').style.display='none';
@@ -3659,6 +3710,196 @@ function apiPost(data, callback) {
   })
   .then(function(res) { callback(null, res); })
   .catch(function(err) { callback(err); });
+}
+/* ── Compras y pagos a proveedores: envío seguro (Entrega 2) ──
+   Se manda por POST y se lee la respuesta. Si no hay respuesta, se repite la MISMA solicitud con la MISMA
+   referencia: el servidor contesta con lo que ya guardó y no lo duplica. */
+function escH_(s) {
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function pesos_(n) { return '$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function centavos_(n) { return Math.round((Number(n)||0)*100); }
+// estado: 'ok' = guardado; 'rechazo' = seguro no se escribió; 'duda' = sin confirmar.
+function enviarSeguro_(datos, cb) {
+  var listo=false, reloj=setTimeout(function(){ terminar(new Error('El servidor no contestó.')); }, 60000);
+  function terminar(err, res) {
+    if (listo) return;
+    listo=true; clearTimeout(reloj);
+    if (!err && res && res.ok) return cb('ok', '', res);
+    if (err && err.sesionVencida) return cb('rechazo', err.message, null);
+    var msg=(res && (res.mensaje||res.error)) || 'El servidor no contestó.';
+    if (res && (res.estado==='RECHAZADO_SIN_ESCRITURA' || /^AUTH_/.test(String(res.codigo||'')))) return cb('rechazo', msg, res);
+    cb('duda', msg, res||null);
+  }
+  apiPost(datos, terminar);
+}
+function avisoConBotones_(el, avisos, alAceptar) {
+  el.style.display='block'; el.className='alrt ali';
+  el.innerHTML='<strong>Revisa antes de continuar:</strong><ul style="margin:6px 0 8px 18px">'+avisos.map(function(a){ return '<li>'+escH_(a)+'</li>'; }).join('')+'</ul>'
+    +'<button type="button" class="btn btns" data-aviso="corregir">Corregir</button> <button type="button" class="btn btns btnp" data-aviso="ok">Es correcto</button>';
+  el.querySelector('[data-aviso="corregir"]').onclick=function(){ el.style.display='none'; };
+  el.querySelector('[data-aviso="ok"]').onclick=function(){ el.style.display='none'; alAceptar(); };
+}
+// Un cambio de una letra, una de más o de menos, o dos vecinas invertidas. Se ignora si está en los dos últimos caracteres.
+function lotesParecidos_(a, b) {
+  a=String(a||'').trim().toUpperCase(); b=String(b||'').trim().toUpperCase();
+  if (!a || !b || a===b || Math.abs(a.length-b.length)>1) return false;
+  var p=0, corto=Math.min(a.length,b.length);
+  while (p<corto && a[p]===b[p]) p++;
+  if (p>=Math.max(a.length,b.length)-2) return false;
+  if (a.length!==b.length) return a.length>b.length ? a.slice(p+1)===b.slice(p) : a.slice(p)===b.slice(p+1);
+  return a.slice(p+1)===b.slice(p+1) || (a[p]===b[p+1] && a[p+1]===b[p] && a.slice(p+2)===b.slice(p+2));
+}
+function avisosLote_(medId, lote, folio) {
+  var out=[], limpio=function(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }, numero=function(s){ return String(s||'').replace(/\D/g,'').replace(/^0+/,''); };
+  var l=limpio(lote), delMed=lotes.filter(function(x){ return String(x.med_id)===String(medId); });
+  if (folio && l && (l===limpio(folio) || (/^\d+$/.test(l) && numero(folio) && numero(l)===numero(folio)))) out.push('El lote '+lote+' es igual al número de la factura '+folio+'.');
+  var existe=delMed.some(function(x){ return String(x.lote||'').trim().toUpperCase()===String(lote||'').trim().toUpperCase(); });
+  if (!existe) {
+    var vistos={};
+    delMed.forEach(function(x){ var o=String(x.lote||'').trim(); if (!vistos[o.toUpperCase()] && lotesParecidos_(lote,o)) { vistos[o.toUpperCase()]=1; out.push('El lote '+lote+' es nuevo y se parece mucho a '+o+', que ya existe para este medicamento.'); } });
+  }
+  return out;
+}
+function fechaIso_(v) {
+  var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||'')); if (!m) return '';
+  var d=new Date(+m[1],+m[2]-1,+m[3]);
+  return (d.getMonth()===+m[2]-1 && d.getDate()===+m[3]) ? m[0] : '';
+}
+// ── Pago: una sola solicitud por comprobante, con todas sus facturas ──
+function armarPago_(d, reparto) {
+  return { accion:'registrar_pago_proveedor', tipo:d.tipo||'transferencia', monto_comprobante:Number(d.monto)||0, fecha_pago:d.fecha||'', clave_rastreo:String(d.clave||'').trim(),
+    concepto:d.concepto||'', beneficiario:d.beneficiario||'', folio_nota:String(d.nota||'').trim(),
+    reparto:reparto.filter(function(r){ return centavos_(r.monto)!==0; }) };
+}
+function errorPago_(p) {
+  if (!(centavos_(p.monto_comprobante)>0)) return 'Escribe el monto del comprobante.';
+  if (!fechaIso_(p.fecha_pago)) return 'Escribe la fecha del pago.';
+  if (p.tipo==='nota_credito' && !p.folio_nota) return 'Escribe el folio de la nota de crédito.';
+  if (!p.reparto.length) return 'Ninguna factura tiene un importe por pagar.';
+  if (p.reparto.some(function(r){ return !(centavos_(r.monto)>0); })) return 'Hay un importe que no es válido.';
+  var s=p.reparto.reduce(function(t,r){ return t+centavos_(r.monto); },0);
+  if (s>centavos_(p.monto_comprobante)) return 'El reparto suma '+pesos_(s/100)+' y el comprobante es de '+pesos_(p.monto_comprobante)+'.';
+  return '';
+}
+var _pagoEnviando=false, _pagoAvisar={};
+function clavePagoPendiente_() { return 'solmedix.pago_proveedor.'+perfilActual; }
+function pagoPendiente_() {
+  try { return perfilActual ? JSON.parse(sessionStorage.getItem(clavePagoPendiente_())||'null') : null; } catch(e) { return null; }
+}
+function pintarPagoPendiente_() {
+  var el=document.getElementById('pago-pendiente'), p=pagoPendiente_();
+  if (!el) return;
+  el.style.display=p&&!_pagoEnviando?'block':'none';
+  if (p) document.getElementById('pago-pendiente-txt').textContent='Pago sin confirmar: '+p.reparto.map(function(r){ return (r.folio_factura||r.uuid_factura)+' '+pesos_(r.monto); }).join(', ')+'. Puede que sí se haya guardado.';
+}
+function consultarPagoPendiente_() {
+  var p=pagoPendiente_(); if (!p || _pagoEnviando) return;
+  mandarPago_(p, function(estado,msg,res){
+    if (_pagoAvisar[p.operation_id]) _pagoAvisar[p.operation_id](estado,msg,res);
+    delete _pagoAvisar[estado==='duda'?'':p.operation_id];
+    alert(estado==='ok' ? 'El pago quedó guardado una sola vez.' : estado==='duda' ? 'Sigue sin confirmar: '+msg : 'El pago no se guardó. '+msg);
+    if (estado==='ok') refrescarCompras_();
+  });
+}
+// avisar(estado, mensaje, respuesta). Con 'duda' puede volver a llamarse cuando se consulte el resultado.
+function enviarPago_(pago, avisar) {
+  if (_pagoEnviando) return avisar('ocupado','Ya se está enviando un pago. Espera a que termine.');
+  if (pagoPendiente_()) return avisar('ocupado','Hay un pago anterior sin confirmar. Presiona "Consultar resultado" antes de registrar otro.');
+  var error=errorPago_(pago); if (error) return avisar('rechazo',error);
+  pago.operation_id=crypto.randomUUID();
+  _pagoAvisar[pago.operation_id]=avisar;
+  mandarPago_(pago, avisar);
+}
+function mandarPago_(pago, avisar) {
+  var clave=clavePagoPendiente_(), consulta=!!pago.sin_confirmar;
+  try { sessionStorage.setItem(clave, JSON.stringify(pago)); }
+  catch(e) { return avisar('rechazo','No se pudo conservar la referencia del pago en este navegador. No se envió nada.'); }
+  _pagoEnviando=true; pintarPagoPendiente_();
+  var envio={}; Object.keys(pago).forEach(function(k){ if (k!=='sin_confirmar') envio[k]=pago[k]; });
+  enviarSeguro_(envio, function(estado,msg,res){
+    _pagoEnviando=false;
+    if (estado==='duda' || (consulta && estado==='rechazo' && (!res || /^AUTH_/.test(String(res.codigo||''))))) {
+      pago.sin_confirmar=true; try { sessionStorage.setItem(clave, JSON.stringify(pago)); } catch(e) {}
+      pintarPagoPendiente_(); return avisar('duda',msg,res);
+    }
+    sessionStorage.removeItem(clave); pintarPagoPendiente_();
+    if (estado==='rechazo' && res && res.codigo==='REQUIERE_CONFIRMACION') {
+      var conf=pago.confirmar||{};
+      if (!confirm(res.pendientes.map(function(x){ return '• '+x.mensaje; }).join('\n')+'\n\n¿Registrar el pago de todos modos?')) return avisar('cancelado','No se registró el pago.');
+      var exceso=res.pendientes.some(function(x){ return x.tipo==='exceso'; });
+      if (exceso) {
+        var motivo=String(prompt('Motivo del pago mayor al saldo (mínimo 5 letras):')||'').trim();
+        if (motivo.length<5) return avisar('cancelado','No se registró el pago: falta el motivo.');
+        conf.motivo_exceso=motivo;
+      }
+      res.pendientes.forEach(function(x){ conf[x.tipo]=true; });
+      pago.confirmar=conf; return mandarPago_(pago, avisar);
+    }
+    if (estado==='rechazo' && res && res.codigo==='SUCURSAL_NO_DETERMINADA' && !pago.sucursal_pago) {
+      var s=String(prompt(res.mensaje+'\nEscribe MTY o SLP (Cancelar = no registrar este pago).')||'').trim().toUpperCase();
+      if (s!=='MTY' && s!=='SLP') return avisar('cancelado','No se registró el pago: no se eligió una sucursal.');
+      pago.sucursal_pago=s; return mandarPago_(pago, avisar);
+    }
+    avisar(estado,msg,res);
+  });
+}
+function textoPagoOk_(res) {
+  if (res.repetida) return 'El pago ya estaba guardado con esta misma referencia. No se duplicó.';
+  return 'Pago registrado: '+res.registradas.map(function(r){ return r.folio+' '+pesos_(r.monto)+(r.saldo===undefined?'':r.saldo>0.01?' (quedan '+pesos_(r.saldo)+')':' (pagada)'); }).join(', ')+'.';
+}
+function pagosDeFactura_(uuid) {
+  return pagosCompras.filter(function(p){ return String(p.uuid_factura||'').toUpperCase()===String(uuid||'').toUpperCase(); });
+}
+// Misma factura + clave + monto cuenta una sola vez, sólo si hay clave.
+function pagadoFactura_(uuid) {
+  var vistos={};
+  return pagosDeFactura_(uuid).reduce(function(s,p){
+    var clave=String(p.clave_rastreo||'').replace(/\s+/g,'').toUpperCase(), c=centavos_(p.monto_pago);
+    if (clave) { if (vistos[clave+'|'+c]) return s; vistos[clave+'|'+c]=1; }
+    return s+c;
+  },0)/100;
+}
+// Lo ya aplicado con una clave, con la misma regla del servidor: una fila anterior a esta versión (sin tipo) cuenta
+// como máximo el total de su factura y, si está repetida idéntica, una vez. Es informativo: el servidor decide.
+function totalFacturaRegistrada_(uuid) {
+  var u=String(uuid||'').trim().toUpperCase(), total=0, importes=0;
+  compras.forEach(function(c){ if (String(c.uuid||c.folio||'').trim().toUpperCase()!==u) return; total=Math.max(total,centavos_(c.total_factura)); importes+=centavos_(c.importe); });
+  gastosFiscales.forEach(function(g){ if (String(g.uuid||'').trim().toUpperCase()===u && !/^cancelad/i.test(String(g.estado||'').trim())) total=Math.max(total,centavos_(g.total)); });
+  return total||importes;
+}
+function folioRegistrado_(uuid) {
+  var u=String(uuid||'').trim().toUpperCase(), igual=function(x){ return String(x.uuid||x.folio||'').trim().toUpperCase()===u; };
+  return String((compras.filter(igual)[0]||gastosFiscales.filter(igual)[0]||{}).folio||'') || '…'+u.slice(-6);
+}
+function comprobanteUsado_(clave) {
+  var k=String(clave||'').replace(/\s+/g,'').toUpperCase(), fac={}, suma=0;
+  if (!k) return null;
+  pagosCompras.forEach(function(p){
+    if (String(p.clave_rastreo||'').replace(/\s+/g,'').toUpperCase()!==k) return;
+    var u=String(p.uuid_factura||'').trim().toUpperCase(), c=centavos_(p.monto_pago), f=fac[u]||(fac[u]={ nuevo:0, viejo:0, vistos:{} });
+    if (p.tipo) f.nuevo+=c; else if (!f.vistos[c]) { f.vistos[c]=1; f.viejo+=c; }
+  });
+  var us=Object.keys(fac); if (!us.length) return null;
+  us.forEach(function(u){ var f=fac[u], tope=f.viejo?totalFacturaRegistrada_(u):0; f.anotado=f.nuevo+f.viejo; f.cuenta=f.nuevo+(tope>0?Math.min(f.viejo,tope):f.viejo); suma+=f.cuenta; });
+  return { centavos:suma, facturas:fac };
+}
+function quedaComprobante_(monto, usado) { return Math.max(0, centavos_(monto)-(usado?usado.centavos:0)); }
+function textoUsado_(usado, monto) {
+  if (!usado) return '';
+  return 'Este comprobante ya tiene pagos anotados: '+Object.keys(usado.facturas).map(function(u){ var f=usado.facturas[u];
+      return folioRegistrado_(u)+' '+pesos_(f.cuenta/100)+(f.anotado>f.cuenta?' (se anotaron '+pesos_(f.anotado/100)+'; cuenta solo el total de la factura)':''); }).join(', ')
+    +'. Aplicado: '+pesos_(usado.centavos/100)+(centavos_(monto)>0?' de '+pesos_(monto)+'. Quedan '+pesos_(quedaComprobante_(monto,usado)/100):'')+'.';
+}
+function refrescarCompras_(cb) {
+  apiGet('get_all', function(e,d){
+    var bien=!e && d && Array.isArray(d.compras) && Array.isArray(d.lotes);
+    if (bien) {
+      compras=d.compras; lotes=d.lotes; pagosCompras=d.pagos_compras||[]; if (d.medicamentos) medicamentos=d.medicamentos;
+      lotesEstado='listo'; renderLotesAdmin(); renderInventario(); redibujarVencimientosSiAbierta_(); redibujarCredito_();
+    }
+    if (cb) cb(bien);
+  });
 }
 function sofEsc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -4485,9 +4726,9 @@ function cargarTodo() {
   // Load config
   apiGet('config', function(e,d){ if(!e&&d) configSistema=d.config||{}; });
   var total=7, listo=0;
-  lotesEstado='cargando'; redibujarVencimientosSiAbierta_();
+  lotesEstado='cargando'; redibujarVencimientosSiAbierta_(); vigilarCarga_();
   function check(){ listo++; if(listo>=total){ setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); inicializarFechas(); inicializarFechasCompras(); renderReportePrecios(); } }
-  setTimeout(function(){ if(listo < total){ listo=total; setSyncStatus('ok','Conectado'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); inicializarFechas(); inicializarFechasCompras(); renderReportePrecios(); }}, 6000);
+  setTimeout(function(){ if(listo < total){ if(lotesEstado==='cargando') setSyncStatus('load','Cargando...'); renderMeds(); renderClientesAdmin(); renderVentasAdmin(); renderLotesAdmin(); inicializarFechas(); inicializarFechasCompras(); renderReportePrecios(); }}, 6000);
   // Carga todo en una sola petición para máxima velocidad
   apiGet('get_all', function(e,d){
     if(!e && d){
@@ -4509,14 +4750,15 @@ function cargarTodo() {
       apiGet('clientes',     function(e2,d2){ clientes=(d2&&d2.clientes)||[]; });
       apiGet('ventas',       function(e2,d2){ ventas=((d2&&d2.ventas)||[]).reverse(); });
       apiGet('medicamentos', function(e2,d2){ medicamentos=(d2&&d2.medicamentos)||[]; });
-      apiGet('lotes',        function(e2,d2){ lotes=(d2&&d2.lotes)||[]; lotesEstado=(!e2&&d2&&Array.isArray(d2.lotes))?'listo':'error'; redibujarVencimientosSiAbierta_(); });
-      apiGet('compras',      function(e2,d2){ compras=(d2&&d2.compras)||[]; });
+      apiGet('lotes',        function(e2,d2){ lotes=(d2&&d2.lotes)||[]; lotesEstado=(!e2&&d2&&Array.isArray(d2.lotes))?'listo':'error'; estadoCarga_(e2,d2); redibujarVencimientosSiAbierta_(); });
+      apiGet('compras',      function(e2,d2){ compras=(d2&&d2.compras)||[]; if (typeof redibujarCredito_ === 'function') redibujarCredito_(); });
       apiGet('gastos_fiscales',   function(e2,d2){ gastosFiscales=(d2&&d2.gastos_fiscales)||[]; });
       apiGet('gastos_no_fiscales',function(e2,d2){ gastosNF=(d2&&d2.gastos_no_fiscales)||[]; });
       apiGet('creditos', function(e2,d2){ creditos=(d2&&d2.creditos)||[]; });
       apiGet('bajas',    function(e2,d2){ bajas=(d2&&d2.bajas)||[]; });
     }
-    listo=total; check();
+    listo=total; check(); estadoCarga_(e,d);
+    if (typeof redibujarCredito_ === 'function') redibujarCredito_();
   });
 }
 function setSyncStatus(t,m){ var el=document.getElementById('sync-status'); el.className='sync sync-'+(t==='ok'?'ok':t==='err'?'err':'load'); el.textContent=m; }
@@ -5135,7 +5377,7 @@ function _procesarArchivosXML(files) {
                   doc.getElementsByTagName('tfd:TimbreFiscalDigital')[0];
         var uuid = tfd?(tfd.getAttribute('UUID')||''):'';
         // Duplicado?
-        var dupl = _xmlSesion.facturas.some(function(f){ return f.info.uuid && f.info.uuid===uuid; }) ||
+        var dupl = _xmlSesion.facturas.some(function(f){ return f.info.uuid && f.info.uuid.toUpperCase()===uuid.toUpperCase(); }) ||
                    compras.some(function(c){ return uuid && String(c.uuid||'').toUpperCase()===uuid.toUpperCase(); });
         if (dupl) { alert('UUID ya registrado: '+folio+' ('+uuid.slice(0,12)+'…). Se omite.'); siguiente(); return; }
         var conceptoNodes = doc.getElementsByTagNameNS(ns,'Concepto');
@@ -5170,7 +5412,11 @@ function _renderListaFacturas() {
   var html = '';
   for (var i=0;i<facturas.length;i++){
     var f=facturas[i];
-    var estado = f.confirmada
+    var fija = f.estado==='aplicada'||f.estado==='duda';
+    var estado = f.estado==='aplicada' ? '<span class="status-pill status-ok">Guardada</span>'
+      : f.estado==='duda' ? '<span class="status-pill status-warn">Sin confirmar</span>'
+      : f.estado==='rechazada' ? '<span class="status-pill status-danger">No guardada</span>'
+      : f.confirmada
       ? '<span class="status-pill status-ok">Confirmada</span>'
       : '<span class="status-pill status-warn">Pendiente</span>';
     var fechaF = f.info.fecha?f.info.fecha.split('T')[0]:'';
@@ -5179,10 +5425,10 @@ function _renderListaFacturas() {
     html += '<td style="font-family:var(--mono);font-size:11px">'+f.info.folio+'</td>';
     html += '<td>'+fechaF+'</td>';
     html += '<td style="text-align:right;font-weight:700;color:var(--blue-bright)">$'+f.info.total.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-    html += '<td>'+estado+'</td>';
+    html += '<td>'+estado+(f.sinMover?'<div style="font-size:10px;color:var(--text-3)">Sin mover existencias</div>':'')+(f.mensaje?'<div style="font-size:11px;color:var(--text-2)">'+escH_(f.mensaje)+'</div>':'')+'</td>';
     html += '<td style="display:flex;gap:5px">'
-      + (f.confirmada?'':'<button class="btn btns btnp btno" style="font-size:10px;padding:3px 9px" onclick="_abrirFacturaEdicion('+i+')">Editar</button>')
-      + '<button class="btn btns btnd" style="font-size:10px;padding:3px 7px" onclick="_eliminarFactura('+i+')" title="Quitar factura">✕</button></td>';
+      + (fija?'':'<button class="btn btns btnp btno" style="font-size:10px;padding:3px 9px" onclick="_abrirFacturaEdicion('+i+')">Editar</button>')
+      + (fija?'':'<button class="btn btns btnd" style="font-size:10px;padding:3px 7px" onclick="_eliminarFactura('+i+')" title="Quitar factura">✕</button>')+'</td>';
     html += '</tr>';
   }
   document.getElementById('xml-facturas-body').innerHTML = html;
@@ -5195,47 +5441,51 @@ function _renderListaFacturas() {
   var compPanel = document.getElementById('xml-comprobante-panel');
   compPanel.style.display = 'block';
   document.getElementById('xml-total-esperado').textContent =
-    '— Total esperado del comprobante: $'+totalAcum.toLocaleString('es-MX',{minimumFractionDigits:2});
+    '— Total de las facturas: $'+totalAcum.toLocaleString('es-MX',{minimumFractionDigits:2});
+  pintarSucursalEntrada_(); sugerirRepartos_(); _renderListaPdfs();
   // Botón final: solo si todas están confirmadas
   var todasConfirmadas = facturas.every(function(f){ return f.confirmada; });
   var aplicarPanel = document.getElementById('xml-aplicar-panel');
   aplicarPanel.style.display = todasConfirmadas?'block':'none';
   if (todasConfirmadas) {
-    var totalLotes = facturas.reduce(function(s,f){ return s+f.conceptos.filter(function(c){ return c.medId&&c.lote; }).length; },0);
+    var totalLotes = facturas.reduce(function(s,f){ return s+f.conceptos.reduce(function(n,c){ return n+(c.medId?lotesConcepto_(c).length:0); },0); },0);
     document.getElementById('xml-aplicar-resumen').textContent =
       facturas.length+' factura(s) | '+totalLotes+' lote(s) listos para ingresar';
   }
 }
 function _abrirFacturaEdicion(idx) {
-  _xmlSesion.activo = idx;
   var f = _xmlSesion.facturas[idx];
+  if (_entradaEnviando || f.estado==='aplicada' || f.estado==='duda') return;
+  _xmlSesion.activo = idx;
+  f.confirmada = false; _renderListaFacturas();
   xmlFacturaInfo = f.info;
   xmlConceptos   = f.conceptos;
-  renderXmlResult();
+  renderXmlResult(); pintarSinMover_();
   var alrtEl = document.getElementById('confirmar-factura-alrt');
   if (alrtEl) alrtEl.style.display='none';
   document.getElementById('xml-result').style.display='block';
 }
 function _eliminarFactura(idx) {
+  if (_entradaEnviando) return;
   if (!confirm('¿Quitar esta factura de la sesión?')) return;
   _xmlSesion.facturas.splice(idx,1);
   if (!_xmlSesion.facturas.length) { limpiarXmlTodo(); return; }
   _renderListaFacturas();
   document.getElementById('xml-result').style.display='none';
 }
-function formatearFechaVenc(input, idx) {
+function formatearFechaVenc(input, idx, k) {
   var v = input.value.replace(/\D/g, ''); // Solo números
   if (v.length >= 5) v = v.substring(0,2) + '/' + v.substring(2,4) + '/' + v.substring(4,8);
   else if (v.length >= 3) v = v.substring(0,2) + '/' + v.substring(2);
   input.value = v;
-  xmlConceptos[idx].fecha_vencimiento = v;
+  lotesConcepto_(xmlConceptos[idx])[k||0].fecha_vencimiento = v;
 }
-function formatearFechaVenc(input, idx) {
+function formatearFechaVenc(input, idx, k) {
   var v = input.value.replace(/\D/g, '');
   if (v.length >= 5) v = v.substring(0,2) + '/' + v.substring(2,4) + '/' + v.substring(4,8);
   else if (v.length >= 3) v = v.substring(0,2) + '/' + v.substring(2);
   input.value = v;
-  xmlConceptos[idx].fecha_vencimiento = v;
+  lotesConcepto_(xmlConceptos[idx])[k||0].fecha_vencimiento = v;
 }
 var _medDropActivo = null;
 function _getOrCreateDropFloat() {
@@ -5329,30 +5579,100 @@ function seleccionarMedXml(idx, medId, nombre) {
   document.getElementById('med-search-'+idx).value = nombre;
   _cerrarDropFloat();
   xmlConceptos[idx].medId = medId;
+  xmlConceptos[idx].medElegido = medId;
 }
-function confirmarFacturaActual() {
-  var idx = _xmlSesion.activo;
-  if (idx<0) return;
-  // Validar
-  var sinLote = xmlConceptos.filter(function(c){ return c.medId&&!c.lote; });
-  if (sinLote.length) {
-    var alrtEl = document.getElementById('confirmar-factura-alrt');
-    alrtEl.style.display='block'; alrtEl.className='alrt alrt-err';
-    alrtEl.textContent='Hay '+sinLote.length+' medicamento(s) vinculados sin lote. Agrega el lote o desvincúlalos.';
-    return;
+// ── Entrada por XML: una solicitud por factura (Entrega 2) ──
+var _entradaEnviando=false;
+function lotesConcepto_(c) {
+  if (!c.lotes) c.lotes=[{ lote:c.lote||'', cantidad:c.cantidad, fecha_vencimiento:c.fecha_vencimiento||'' }];
+  return c.lotes;
+}
+function sucursalEntrada_() {
+  if (perfilActual==='mty') return 'MTY';
+  if (perfilActual==='slp') return 'SLP';
+  var v=(document.getElementById('entrada-sucursal')||{}).value;
+  return v==='MTY'||v==='SLP' ? v : '';
+}
+function pintarSucursalEntrada_() {
+  var fija=perfilActual==='mty'||perfilActual==='slp', sel=document.getElementById('entrada-sucursal');
+  sel.style.display=fija?'none':''; sel.disabled=_entradaEnviando;
+  document.getElementById('entrada-sucursal-fija').textContent=fija?sucursalEntrada_():'';
+}
+function dividirLote_(i) { lotesConcepto_(xmlConceptos[i]).push({ lote:'', cantidad:'', fecha_vencimiento:'' }); pintarLotesConcepto_(i); }
+function quitarLote_(i,k) {
+  var ls=lotesConcepto_(xmlConceptos[i]); ls.splice(k,1);
+  if (ls.length===1) ls[0].cantidad=xmlConceptos[i].cantidad;
+  pintarLotesConcepto_(i);
+}
+function pintarLotesConcepto_(i) {
+  var c=xmlConceptos[i], ls=lotesConcepto_(c), h='', v='';
+  ls.forEach(function(l,k){
+    var suf=k?i+'-'+k:String(i);
+    h+='<div style="display:flex;gap:4px;margin-bottom:4px"><input type="text" id="lote-'+suf+'" value="'+escH_(l.lote)+'" placeholder="Num. lote" style="font-family:monospace;font-size:12px" oninput="xmlConceptos['+i+'].lotes['+k+'].lote=this.value"/>'
+      +(ls.length>1?'<input type="number" id="cant-'+suf+'" value="'+escH_(l.cantidad)+'" min="0" step="any" placeholder="Pzas" title="Piezas de este lote" style="width:70px;font-size:12px" oninput="xmlConceptos['+i+'].lotes['+k+'].cantidad=this.value"/>'
+        +'<button type="button" class="btn btns" style="padding:2px 7px" title="Quitar este lote" onclick="quitarLote_('+i+','+k+')">✕</button>':'')+'</div>';
+    v+='<div style="margin-bottom:4px"><input type="text" id="venc-'+suf+'" value="'+escH_(l.fecha_vencimiento)+'" placeholder="DD/MM/YYYY" maxlength="10" style="font-family:monospace;font-size:12px" oninput="formatearFechaVenc(this,'+i+','+k+')"/></div>';
+  });
+  document.getElementById('lotes-celda-'+i).innerHTML=h+(c.cantidad>1?'<button type="button" class="btn btns" style="font-size:10px;padding:2px 8px" onclick="dividirLote_('+i+')">Dividir en lotes</button>':'');
+  document.getElementById('venc-celda-'+i).innerHTML=v;
+}
+function desvincularMedXml(i) { document.getElementById('med-'+i).value=''; xmlConceptos[i].medId=''; xmlConceptos[i].medElegido=''; }
+function pintarSinMover_() {
+  var f=_xmlSesion.facturas[_xmlSesion.activo]||{}, chk=document.getElementById('entrada-sin-mover'), admin=perfilActual==='admin';
+  document.getElementById('entrada-sin-mover-panel').style.display=admin?'block':'none';
+  chk.checked=admin&&!!f.sinMover;
+  document.getElementById('entrada-sin-mover-motivo').value=f.motivo||'';
+  document.getElementById('entrada-sin-mover-motivo').style.display=chk.checked?'':'none';
+}
+function cambiarSinMover_() {
+  var f=_xmlSesion.facturas[_xmlSesion.activo]; if (!f) return;
+  f.sinMover=document.getElementById('entrada-sin-mover').checked; pintarSinMover_();
+}
+function avisoFactura_(msg) { var el=document.getElementById('confirmar-factura-alrt'); el.style.display='block'; el.className='alrt ale'; el.textContent=msg; }
+function confirmarFacturaActual(avisosVistos) {
+  var idx=_xmlSesion.activo, f=_xmlSesion.facturas[idx];
+  if (idx<0 || !f) return;
+  var vinculados=xmlConceptos.filter(function(c){ return c.medId; }), avisos=[];
+  if (!vinculados.length) return avisoFactura_('Ningún renglón tiene medicamento. Selecciónalo de la lista en al menos uno.');
+  for (var i=0;i<vinculados.length;i++) {
+    var c=vinculados[i], ls=lotesConcepto_(c), suma=0, vistos={};
+    for (var k=0;k<ls.length;k++) {
+      var l=ls[k], nom=String(l.lote||'').trim(), q=Number(l.cantidad);
+      if (!nom) return avisoFactura_('"'+c.descripcion+'" está vinculado sin lote. Agrega el lote o borra el medicamento.');
+      if (vistos[nom.toUpperCase()]) return avisoFactura_('"'+c.descripcion+'": el lote '+nom+' está dos veces.');
+      vistos[nom.toUpperCase()]=1;
+      if (!(q>0)) return avisoFactura_('"'+c.descripcion+'": faltan las piezas del lote '+nom+'.');
+      if (l.fecha_vencimiento && !leerFechaVencimiento_(l.fecha_vencimiento)) return avisoFactura_('"'+c.descripcion+'": la fecha de vencimiento del lote '+nom+' no es válida. Usa DD/MM/AAAA.');
+      suma+=q; avisos=avisos.concat(avisosLote_(c.medId,nom,f.info.folio));
+    }
+    if (Math.abs(suma-c.cantidad)>0.000001) return avisoFactura_('"'+c.descripcion+'": los lotes suman '+suma+' y la factura dice '+c.cantidad+'.');
   }
-  // Sincronizar desde inputs del DOM
-  for (var i=0;i<xmlConceptos.length;i++){
-    var lEl=document.getElementById('lote-'+i); var mEl=document.getElementById('med-'+i); var vEl=document.getElementById('venc-'+i);
-    if(lEl) xmlConceptos[i].lote=lEl.value;
-     var mEl=document.getElementById('med-'+i);
-    if(mEl) xmlConceptos[i].medId=mEl.value;
-    if(vEl) xmlConceptos[i].fecha_vencimiento=vEl.value;
-  }
-  _xmlSesion.facturas[idx].conceptos = xmlConceptos;
-  _xmlSesion.facturas[idx].confirmada = true;
+  f.motivo=String(document.getElementById('entrada-sin-mover-motivo').value||'').trim();
+  if (f.sinMover && f.motivo.length<5) return avisoFactura_('Escribe el motivo para registrar sin mover existencias.');
+  var fuera=xmlConceptos.filter(function(c){ return !c.medId; });
+  if (fuera.length) avisos.unshift('No se van a registrar '+fuera.length+' renglón(es) sin medicamento: '+fuera.map(function(c){ return c.descripcion+' x'+c.cantidad; }).join('; ')+'.');
+  if (f.sinMover) avisos.unshift('Esta factura se guarda SIN mover existencias, precio ni costos.');
+  var firma=JSON.stringify(avisos);
+  if (avisos.length && avisosVistos!==firma) { avisoConBotones_(document.getElementById('confirmar-factura-alrt'), avisos, function(){ confirmarFacturaActual(firma); }); return; }
+  f.conceptos=xmlConceptos; f.confirmada=true; f.estado=''; f.mensaje='';
   document.getElementById('xml-result').style.display='none';
   _renderListaFacturas();
+}
+function cancelarEntrada_() {
+  if (_entradaEnviando) return;
+  if (_xmlSesion.facturas.some(function(f){ return f.estado==='duda'; }) && !confirm('Hay facturas sin confirmar que quizá sí se guardaron. Si sales, revisa el Reporte de compras antes de cargarlas otra vez.\n\n¿Cancelar todo?')) return;
+  limpiarXmlTodo();
+}
+function payloadFactura_(f, suc) {
+  var p={ accion:'aplicar_factura_compra', operation_id:crypto.randomUUID(), sucursal_compra:suc, fecha:f.info.fecha, proveedor:f.info.proveedor, rfc_proveedor:f.info.rfcProv,
+    folio:f.info.folio, uuid:f.info.uuid, total_factura:Number(f.info.total)||0, renglones:[] };
+  f.conceptos.forEach(function(c,i){
+    if (!c.medId) return;
+    p.renglones.push({ renglon:String(i+1), med_id:String(c.medId), cantidad:c.cantidad, costo_unitario:c.valorUnitario,
+      lotes:lotesConcepto_(c).map(function(l){ return { lote:String(l.lote).trim(), cantidad:Number(l.cantidad), fecha_vencimiento:l.fecha_vencimiento||'' }; }) });
+  });
+  if (f.sinMover) { p.sin_mover_existencias=true; p.motivo_sin_mover=f.motivo; }
+  return p;
 }
 function cancelarXmlActual() {
   document.getElementById('xml-result').style.display='none';
@@ -5366,6 +5686,10 @@ function limpiarXmlTodo() {
   document.getElementById('xml-comprobante-panel').style.display='none';
   document.getElementById('xml-aplicar-panel').style.display='none';
   window._pdfComprobantes = []; limpiarPdf();
+  document.getElementById('entrada-sucursal').value='';
+  document.getElementById('entrada-alrt').style.display='none';
+  document.getElementById('btn-aplicar-entrada').textContent='Aplicar entrada al inventario';
+  document.getElementById('btn-aplicar-entrada').disabled=false;
 }
 function limpiarXml(){ limpiarXmlTodo(); }
 var _xmlCola = []; var _xmlColaIdx = 0;
@@ -5450,34 +5774,29 @@ function renderXmlResult() {
   var html = '';
   for (var i = 0; i < xmlConceptos.length; i++) {
     var c = xmlConceptos[i];
-    // Try to auto-match with medicamentos catalog
-    var medId = autoMatch(c.descripcion);
+    // Sólo cuenta el medicamento que se eligió de la lista; se conserva al volver a abrir la factura.
+    var medId = c.medElegido || '';
     xmlConceptos[i].medId = medId;
-
-    // Build medicamento select
-    var opts = '<option value="">-- Sin vincular --</option>';
-    for (var j = 0; j < medicamentos.length; j++) {
-      var m = medicamentos[j];
-      opts += '<option value="'+m.id+'"'+(m.id===medId?' selected':'')+'>'+m.nombre+'</option>';
-    }
+    var elegido = medicamentos.filter(function(m){ return medId && String(m.id)===String(medId); })[0];
 
     html += '<tr id="concepto-row-'+i+'">';
     html += '<td style="font-size:12px">'+c.descripcion+'</td>';
     html += '<td style="text-align:center;font-weight:600">'+c.cantidad+'</td>';
     html += '<td style="text-align:right">$'+c.valorUnitario.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-    html += '<td><input type="text" id="lote-'+i+'" placeholder="Num. lote" style="font-family:monospace;font-size:12px" oninput="xmlConceptos['+i+'].lote=this.value"/></td>';
-    html += '<td><input type="text" id="venc-'+i+'" placeholder="DD/MM/YYYY" maxlength="10" style="font-family:monospace;font-size:12px" oninput="formatearFechaVenc(this,'+i+')"/></td>';
+    html += '<td id="lotes-celda-'+i+'"></td>';
+    html += '<td id="venc-celda-'+i+'"></td>';
     html += '<td>' +
-      '<input type="text" id="med-search-'+i+'" placeholder="Buscar medicamento..." ' +
+      '<input type="text" id="med-search-'+i+'" placeholder="Buscar medicamento..." value="'+escH_(elegido?elegido.nombre:'')+'" ' +
       'style="font-size:12px;width:100%;min-width:260px;padding:6px 8px" ' +
-      'oninput="filtrarMedXml('+i+',this.value)" ' +
+      'oninput="desvincularMedXml('+i+');filtrarMedXml('+i+',this.value)" ' +
       'onfocus="mostrarDropdownXml('+i+')" ' +
       'onblur="ocultarDropdownXmlDelay('+i+')" />' +
-      '<input type="hidden" id="med-'+i+'" value=""/>' +
+      '<input type="hidden" id="med-'+i+'" value="'+escH_(medId)+'"/>' +
       '</td>';
     html += '</tr>';
   }
   document.getElementById('xml-conceptos-body').innerHTML = html;
+  for (var n = 0; n < xmlConceptos.length; n++) pintarLotesConcepto_(n);
   document.getElementById('xml-result').style.display = 'block';
   document.getElementById('xml-upload-zone').style.display = 'none';
 }
@@ -5528,9 +5847,18 @@ function onPdfComprobanteFile(input) {
   var reader = new FileReader();
   reader.onload = function(e) {
     if (!window._pdfComprobantes) window._pdfComprobantes = [];
-    window._pdfComprobantes.push({ nombre: file.name, data: e.target.result });
+    var p = { nombre: file.name, leyendo: true, dato: {monto:'',fecha:'',clave:'',concepto:''}, leido: {} };
+    window._pdfComprobantes.push(p);
     document.getElementById('pdf-file-input').value = '';
     _renderListaPdfs();
+    _parsearPdfAlbo(e.target.result, function(d) {
+      p.leyendo = false;
+      if (d && d.monto) {
+        p.dato = { monto:d.monto, fecha:fechaIso_(d.fecha), clave:d.claveRastreo||'', concepto:d.concepto||'', beneficiario:d.beneficiario||'' };
+        ['monto','fecha','clave','concepto'].forEach(function(k){ p.leido[k] = !!p.dato[k]; });
+      } else p.mensaje = 'No se pudo leer este PDF. Captura sus datos a mano o quítalo.';
+      sugerirRepartos_(); _renderListaPdfs();
+    });
   };
   reader.readAsDataURL(file);
 }
@@ -5540,17 +5868,26 @@ window._pdfComprobantes = [];
 function _renderListaPdfs() {
   var lista = document.getElementById('pdf-lista');
   if (!lista) return;
+  pintarBotonEntrada_();
   if (!window._pdfComprobantes.length) { lista.innerHTML = ''; return; }
   var html = '';
   window._pdfComprobantes.forEach(function(p, i) {
-    html += '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding:7px 10px;' +
+    var fijo = p.estado==='ok' || p.estado==='duda' || _entradaEnviando;
+    var campo = function(k, etiqueta, tipo){ return '<div><label style="font-size:10px">'+etiqueta+'</label><input type="'+tipo+'" id="comp-'+k+'-'+i+'" value="'+escH_(p.dato[k])+'"'+(tipo==='number'?' min="0" step="0.01"':'')+(fijo||p.leido[k]?' readonly':'')+' oninput="cambiarComprobante_('+i+',\''+k+'\',this.value)" style="font-size:12px"/></div>'; };
+    html += '<div style="margin-top:6px;padding:7px 10px;' +
       'background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);border-radius:6px;font-size:11px">' +
-      '<span>' + p.nombre + '</span>' +
-      '<button onclick="quitarPdf(' + i + ')" style="margin-left:auto;background:none;border:none;' +
-      'color:var(--text-3);cursor:pointer;font-size:11px">✕ Quitar</button>' +
-      '</div>';
+      '<div style="display:flex;align-items:center;gap:8px"><strong>' + (i+1) + '. ' + escH_(p.nombre) + '</strong>' + (p.leyendo ? ' Leyendo…' : '') +
+      (fijo ? '' : '<button onclick="quitarPdf(' + i + ')" style="margin-left:auto;background:none;border:none;' +
+      'color:var(--text-3);cursor:pointer;font-size:11px">✕ Quitar</button>') + '</div>' +
+      (p.mensaje ? '<div style="margin:4px 0;color:' + (p.estado==='ok' ? 'var(--green)' : '#fca5a5') + '">' + escH_(p.mensaje) + '</div>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:6px">' +
+      campo('fecha','Fecha del pago *','date') + campo('monto','Monto ($) *','number') + campo('clave','Clave de rastreo','text') + campo('concepto','Concepto','text') + '</div>' +
+      '<div style="margin-top:6px">' + _xmlSesion.facturas.map(function(f, j){
+        return '<div style="display:flex;align-items:center;gap:8px;margin-top:3px"><span style="flex:1">' + escH_(f.info.folio) + ' · total ' + pesos_(f.info.total) + '</span><input type="number" min="0" step="0.01" id="comp-rep-' + i + '-' + j + '"' + (fijo ? ' readonly' : '') + ' oninput="cambiarReparto_(' + i + ',' + j + ',this.value)" style="width:120px;text-align:right"/></div>'; }).join('') +
+      '</div><div id="comp-suma-' + i + '" style="margin-top:4px;font-weight:600"></div></div>';
   });
   lista.innerHTML = html;
+  pintarRepartos_();
   // Actualizar label del botón
   var n = window._pdfComprobantes.length;
   document.getElementById('pdf-upload-label').textContent = n > 0
@@ -5559,7 +5896,9 @@ function _renderListaPdfs() {
   document.getElementById('pdf-upload-icon').textContent = n > 0 ? '+' : 'PDF';
 }
 function quitarPdf(idx) {
+  if (_entradaEnviando) return;
   window._pdfComprobantes.splice(idx, 1);
+  sugerirRepartos_();
   document.getElementById('pdf-file-input').value = '';
   _renderListaPdfs();
 }
@@ -5571,146 +5910,143 @@ function limpiarPdf() {
   document.getElementById('pdf-upload-icon').textContent = 'PDF';
 }
 function aplicarEntrada() {
+  if (_entradaEnviando) return;
   var facturas = _xmlSesion.facturas;
   if (!facturas || !facturas.length) { entradaAlrt('No hay facturas cargadas.','e'); return; }
   var sinConfirmar = facturas.filter(function(f){ return !f.confirmada; });
   if (sinConfirmar.length) {
     entradaAlrt('Hay '+sinConfirmar.length+' factura(s) sin confirmar lotes. Confirma todas antes de aplicar.','e'); return;
   }
-  // CANDADO ANTI-DUPLICADO: rechazar facturas cuyo UUID ya está en compras
-  // o que vienen repetidas en la misma sesión (causa del duplicado DEMSA 01/jul).
-  var uuidsAplicados = {};
+  var suc = sucursalEntrada_();
+  if (!suc) { entradaAlrt('Elige la sucursal que recibe la mercancía (MTY o SLP) antes de aplicar.','e'); return; }
+  var porEnviar = facturas.filter(function(f){ return f.estado!=='aplicada'; });
+  // Aviso temprano; quien decide es el servidor, que revisa el UUID en ese momento.
+  var uuidsAplicados = {}, vistosSesion = {}, yaAplicadas = [], conceptosDup = [];
   compras.forEach(function(c){ if(c.uuid) uuidsAplicados[String(c.uuid).trim().toLowerCase()]=1; });
-  var vistosSesion = {};
-  var yaAplicadas = [];
-  facturas.forEach(function(f){
+  porEnviar.forEach(function(f){
+    if (f.estado==='duda') return;   // se consulta con su misma referencia
     var u = String((f.info&&f.info.uuid)||'').trim().toLowerCase();
-    if(!u) return;
-    if(uuidsAplicados[u] || vistosSesion[u]) yaAplicadas.push((f.info&&f.info.folio)||u);
+    if (u && (uuidsAplicados[u] || vistosSesion[u])) yaAplicadas.push((f.info&&f.info.folio)||u);
     vistosSesion[u]=1;
+    // Renglones idénticos dentro de la misma factura (caso NIVOLUMAB OPDIVO folio H409).
+    var vistos = {};
+    (f.conceptos||[]).filter(function(c){ return c.medId; }).forEach(function(c){
+      lotesConcepto_(c).forEach(function(l){
+        var k = String(c.medId)+'|'+String(l.lote).trim().toUpperCase()+'|'+Number(l.cantidad)+'|'+c.valorUnitario;
+        if(vistos[k]) conceptosDup.push((f.info&&f.info.folio)+' — lote '+l.lote+' x'+l.cantidad);
+        vistos[k]=1;
+      });
+    });
   });
   if(yaAplicadas.length){
     entradaAlrt('Estas facturas YA fueron aplicadas al inventario o están duplicadas en esta sesión: '+yaAplicadas.join(', ')+'. Elimínalas antes de aplicar.','e');
     return;
   }
-
-  // CANDADO ANTI-DUPLICADO INTERNO: detecta conceptos idénticos repetidos
-  // DENTRO de la misma factura (mismo lote+cantidad+costo) — causa real del
-  // duplicado NIVOLUMAB OPDIVO folio H409 (mismo UUID, mismo segundo exacto,
-  // no un reintento espaciado como los de venta).
-  var conceptosDup = [];
-  facturas.forEach(function(f){
-    var vistos = {};
-    (f.conceptos||[]).filter(function(c){return c.medId&&c.lote;}).forEach(function(c){
-      var k = String(c.medId)+'|'+String(c.lote).trim().toUpperCase()+'|'+c.cantidad+'|'+c.valorUnitario;
-      if(vistos[k]) conceptosDup.push((f.info&&f.info.folio)+' — lote '+c.lote+' x'+c.cantidad);
-      vistos[k]=1;
-    });
-  });
   if(conceptosDup.length){
     entradaAlrt('Atención: Conceptos duplicados dentro de la factura: '+conceptosDup.join(', ')+'. Revisa el mapeo de lotes — probablemente el mismo renglón se confirmó dos veces antes de aplicar.','e');
     return;
   }
+  for (var i=0;i<window._pdfComprobantes.length;i++) {
+    var pc=window._pdfComprobantes[i]; if (pc.estado==='ok') continue;
+    var malo=pc.leyendo?'todavía se está leyendo.':errorPago_(pagoComprobante_(pc));
+    if (malo) { entradaAlrt('Comprobante '+(i+1)+': '+malo+' No se aplicó nada; corrígelo o quítalo.','e'); return; }
+  }
 
-  var btn = document.getElementById('btn-aplicar-entrada');
-  if (btn) { btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Aplicando...'; }
-
-  // Aplanar todos los pares [factura, concepto] a aplicar
-  var tareas = [];
-  facturas.forEach(function(f){
-    f.conceptos.filter(function(c){ return c.medId&&c.lote; }).forEach(function(c){
-      tareas.push({ info:f.info, concepto:c });
+  var btn = document.getElementById('btn-aplicar-entrada'), idx=0;
+  _entradaEnviando=true; pintarSucursalEntrada_();
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Aplicando...';
+  function siguiente() {
+    if (idx>=porEnviar.length) return terminar();
+    var f=porEnviar[idx++], previo=f.estado==='duda';
+    if (!previo) f.payload=payloadFactura_(f, suc);
+    entradaAlrt('Aplicando factura '+f.info.folio+' ('+idx+' de '+porEnviar.length+')…','i');
+    enviarSeguro_(f.payload, function(estado,msg,res){
+      if (previo && estado==='rechazo' && (!res || /^AUTH_/.test(String(res.codigo||'')))) estado='duda';
+      f.estado=estado==='ok'?'aplicada':estado==='duda'?'duda':'rechazada';
+      f.mensaje=estado==='ok' ? (res.repetida?'Ya estaba guardada; no se duplicó.':(res.sin_mover_existencias?'Guardada sin mover existencias.':'Guardada en '+res.sucursal+'.'))+((res.avisos||[]).length?' '+res.avisos.join(' '):'') : msg;
+      _renderListaFacturas(); siguiente();
+    });
+  }
+  function terminar() {
+    var ok=facturas.filter(function(f){ return f.estado==='aplicada'; }).length, duda=facturas.filter(function(f){ return f.estado==='duda'; });
+    var malas=facturas.filter(function(f){ return f.estado==='rechazada'; });
+    if (ok===facturas.length) return pagarComprobantes_();
+    finEnvioEntrada_();
+    refrescarCompras_();
+    entradaAlrt('Se guardaron '+ok+' de '+facturas.length+' factura(s).'
+      +(malas.length?' No se guardó: '+malas.map(function(f){ return f.info.folio+' ('+f.mensaje+')'; }).join('; ')+'.':'')
+      +(duda.length?' Sin confirmar: '+duda.map(function(f){ return f.info.folio; }).join(', ')+'. Presiona "Consultar resultado"; no se duplica.':'')
+      +(window._pdfComprobantes.length?' Los comprobantes se registran cuando todas las facturas estén guardadas.':''),'e');
+  }
+  siguiente();
+}
+function finEnvioEntrada_() {
+  _entradaEnviando=false; pintarSucursalEntrada_();
+  pintarBotonEntrada_(); _renderListaFacturas(); _renderListaPdfs();
+}
+function hayComprobantePendiente_() { return window._pdfComprobantes.some(function(p){ return p.estado!=='ok'; }); }
+function pintarBotonEntrada_() {
+  if (_entradaEnviando) return;
+  var btn=document.getElementById('btn-aplicar-entrada'), fs=_xmlSesion.facturas, todas=fs.length>0 && fs.every(function(f){ return f.estado==='aplicada'; }), pendiente=hayComprobantePendiente_();
+  btn.disabled=todas && !pendiente && !!_xmlSesion.terminada;
+  btn.textContent=fs.some(function(f){ return f.estado==='duda'; }) ? 'Consultar resultado' : !todas ? 'Aplicar entrada al inventario'
+    : pendiente ? 'Reintentar comprobantes' : _xmlSesion.terminada ? 'Entrada guardada' : 'Terminar';
+}
+function pagarComprobantes_() {
+  var ses=_xmlSesion, p=window._pdfComprobantes.filter(function(x){ return x.estado!=='ok'; })[0];
+  _entradaEnviando=true;
+  if (!p) {
+    ses.terminada=true; finEnvioEntrada_();
+    var n=ses.facturas.length, pagos=window._pdfComprobantes.length, notas=ses.facturas.filter(function(f){ return /no existe/.test(f.mensaje||''); }).map(function(f){ return f.info.folio+': '+f.mensaje; });
+    entradaAlrt(n+' factura(s) guardada(s) en '+sucursalEntrada_()+'.'+(pagos?' '+pagos+' comprobante(s) registrado(s).':'')+(notas.length?' '+notas.join(' '):''),'s');
+    refrescarCompras_();
+    if (!notas.length) setTimeout(function(){ if (_xmlSesion===ses && !_entradaEnviando && !hayComprobantePendiente_() && ses.facturas.every(function(f){ return f.estado==='aplicada'; })) limpiarXmlTodo(); }, 3000);
+    return;
+  }
+  enviarPago_(pagoComprobante_(p), function(estado,msg,res){
+    if (_xmlSesion!==ses) return;
+    p.estado=estado==='ok'?'ok':estado; p.mensaje=estado==='ok'?textoPagoOk_(res):msg;
+    if (estado==='ok') return pagarComprobantes_();
+    finEnvioEntrada_(); refrescarCompras_();
+    entradaAlrt('Las facturas sí quedaron guardadas. El comprobante '+(p.nombre||'')+(estado==='duda'?' quedó sin confirmar; presiona "Consultar resultado" en el aviso rojo.':' no se registró: '+msg),'e');
+  });
+}
+// ── Comprobantes de la entrada: datos y reparto por factura ──
+function pagoComprobante_(p) {
+  return armarPago_(p.dato, _xmlSesion.facturas.map(function(f){ return { uuid_factura:f.info.uuid, folio_factura:f.info.folio, proveedor:f.info.proveedor, monto:Number((p.reparto||{})[f.info.uuid])||0 }; }));
+}
+function sugerirRepartos_() {
+  window._pdfComprobantes.forEach(function(p){
+    if (p.tocado || p.estado==='ok' || p.estado==='duda' || !p.dato) return;
+    var resto=quedaComprobante_(p.dato.monto, comprobanteUsado_(p.dato.clave)); p.reparto={};
+    _xmlSesion.facturas.forEach(function(f){
+      var u=f.info.uuid, otros=window._pdfComprobantes.reduce(function(s,x){ return s+(x===p||!x.reparto?0:centavos_(x.reparto[u])); },0);
+      var c=Math.max(0,Math.min(resto,centavos_(f.info.total)-otros)); resto-=c; p.reparto[u]=(c/100).toFixed(2);
     });
   });
-  var uuidsFacturas = facturas.map(function(f){ return f.info; });
-
-  var procesados=0, errores=0, idx=0;
-
-  function procesarSiguiente() {
-    if (idx >= tareas.length) {
-      // Guardar comprobante si hay PDF
-      function finish() {
-        if (btn) { btn.disabled=false; btn.textContent='Aplicar entrada al inventario'; }
-        if (errores===0) {
-          entradaAlrt(procesados+' lote(s) aplicado(s) en '+uuidsFacturas.length+' factura(s).','s');
-          apiGet('lotes', function(e,d){ if(!e&&d){ lotes=d.lotes||[]; renderLotesAdmin(); renderInventario(); } });
-          setTimeout(limpiarXmlTodo, 3000);
-        } else {
-          entradaAlrt('Se aplicaron '+procesados+' lotes con '+errores+' errores.','e');
-        }
-      }
-      // Procesar todos los comprobantes cargados (puede ser 0, 1 o más)
-      var pdfs = (window._pdfComprobantes && window._pdfComprobantes.length)
-        ? window._pdfComprobantes.slice()
-        : [];
-      if (!pdfs.length) { finish(); return; }
-      var pdfIdx = 0;
-      function procesarSiguientePdf() {
-        if (pdfIdx >= pdfs.length) { finish(); return; }
-        var pdf = pdfs[pdfIdx++];
-        _parsearPdfAlbo(pdf.data, function(datoPago) {
-          if (datoPago) {
-            // Asociar este comprobante con todas las facturas
-            uuidsFacturas.forEach(function(fi){
-              apiPost({ accion:'guardar_comprobante_albo', uuid_factura:fi.uuid, folio_factura:fi.folio,
-                proveedor:fi.proveedor, monto_pagado:datoPago.monto, fecha_pago:datoPago.fecha,
-                concepto:datoPago.concepto, clave_rastreo:datoPago.claveRastreo,
-                beneficiario:datoPago.beneficiario, archivo_pdf:pdf.nombre }, function(){});
-            });
-          }
-          procesarSiguientePdf();
-        });
-      }
-      procesarSiguientePdf();
-      return;
-    }
-    var t=tareas[idx]; idx++;
-    var c=t.concepto, fi=t.info;
-    var medNombre='';
-    var medEnCatalogo = false;
-    for (var ii=0;ii<medicamentos.length;ii++){
-      if(String(medicamentos[ii].id)===String(c.medId)){ medNombre=medicamentos[ii].nombre; medEnCatalogo=true; break; }
-    }
-    if (!medEnCatalogo) {
-      console.error('[aplicarEntrada] medId no existe en catálogo:', c.medId, c.descripcion);
-      entradaAlrt('Error: el medicamento "'+c.descripcion+'" no está vinculado correctamente al catálogo. Regresa y selecciónalo del dropdown antes de aplicar.','e');
-      if (btn) { btn.disabled=false; btn.textContent='Aplicar entrada al inventario'; }
-      return;
-    }
-    apiPostViaJSONP({ accion:'registrar_compra', sucursal:(perfilActual==='slp'?'SLP':'MTY'),
-      fecha:fi.fecha, proveedor:fi.proveedor, rfc_proveedor:fi.rfcProv, folio:fi.folio, uuid:fi.uuid,
-      med_id:c.medId, medicamento:medNombre, lote:c.lote, cantidad:c.cantidad,
-      costo_unitario:c.valorUnitario, importe:c.cantidad*c.valorUnitario,
-      total_factura:fi.total }, function(errC, resC){
-        if(errC || !resC || !resC.ok) console.error('[registrar_compra] Falló:', c.lote, errC||JSON.stringify(resC));
-    });
-
-    var loteExistente=null;
-var sucursalActual = perfilActual==='slp' ? 'SLP' : 'MTY';
-for(var i=0;i<lotes.length;i++){
-  if(String(lotes[i].med_id)===String(c.medId) && lotes[i].lote===c.lote &&
-    (lotes[i].sucursal||'MTY').toUpperCase()===sucursalActual){ loteExistente=lotes[i]; break; }
 }
-    if (loteExistente) {
-      apiPostViaJSONP({ accion:'editar_lote', id:loteExistente.id, med_id:loteExistente.med_id, lote:loteExistente.lote, existencias:Number(loteExistente.existencias)+c.cantidad, costo:c.valorUnitario, fecha_vencimiento:(c.fecha_vencimiento||'') }, function(err, res){
-        if(!err && res && res.ok) procesados++; else { console.error('[editar_lote]', err||JSON.stringify(res)); errores++; }
-        procesarSiguiente();
-      });
-    } else {
-      apiPostViaJSONP({ accion:'agregar_lote', med_id:c.medId, medicamento:medNombre, lote:c.lote, existencias:c.cantidad,
-        costo:c.valorUnitario, precio_venta:0, sucursal:(perfilActual==='slp'?'SLP':'MTY'), fecha_vencimiento:(c.fecha_vencimiento||'') }, function(err, res){
-        if(!err && res && res.ok) {
-          procesados++;
-          // Actualizar lotes en memoria para que el siguiente concepto lo encuentre
-          lotes.push({ id:res.id||'', med_id:c.medId, medicamento:medNombre, lote:c.lote,
-            existencias:c.cantidad, costo:c.valorUnitario, precio_venta:0,
-            sucursal:(perfilActual==='slp'?'SLP':'MTY') });
-        } else { console.error('[agregar_lote]', err||JSON.stringify(res)); errores++; }
-        procesarSiguiente();
-      });
-    }
-  }
-  procesarSiguiente();
+function agregarComprobanteManual_() {
+  window._pdfComprobantes.push({ nombre:'capturado a mano', dato:{monto:'',fecha:'',clave:'',concepto:''}, leido:{} }); _renderListaPdfs();
+}
+function cambiarComprobante_(i, campo, valor) {
+  var p=window._pdfComprobantes[i]; p.dato[campo]=valor;
+  if (campo==='monto' || campo==='clave') { sugerirRepartos_(); pintarRepartos_(); }
+}
+function cambiarReparto_(i, j, valor) {
+  var p=window._pdfComprobantes[i]; p.tocado=true; p.reparto[_xmlSesion.facturas[j].info.uuid]=valor; pintarRepartos_(i+'-'+j);
+}
+function pintarRepartos_(menos) {
+  window._pdfComprobantes.forEach(function(p,i){
+    var s=0;
+    _xmlSesion.facturas.forEach(function(f,j){
+      var v=(p.reparto||{})[f.info.uuid]||''; s+=centavos_(v);
+      var el=document.getElementById('comp-rep-'+i+'-'+j); if (el && menos!==i+'-'+j) el.value=v;
+    });
+    var t=document.getElementById('comp-suma-'+i); if (!t || !p.dato) return;
+    var usado=p.estado==='ok'||p.estado==='duda'?null:comprobanteUsado_(p.dato.clave), queda=quedaComprobante_(p.dato.monto, usado), dif=queda-s;
+    t.textContent=(usado?textoUsado_(usado,p.dato.monto)+' ':'')+'Aplicado '+(usado?'ahora ':'')+pesos_(s/100)+' de '+pesos_(queda/100)+(dif>0?' · sobran '+pesos_(dif/100)+' sin aplicar':dif<0?' · se pasa por '+pesos_(-dif/100):'');
+    t.style.color=dif<0?'var(--red)':dif>0?'var(--amber)':'var(--green)';
+  });
 }
 function _parsearPdfAlbo(dataUrl, cb) {
   try {
@@ -5929,7 +6265,7 @@ function renderCompras(lista) {
     html+='<tr style="'+bg+'">';
     html+='<td>'+fecha+'</td><td style="font-weight:500">'+c.proveedor+'</td>';
     html+='<td style="font-family:monospace;font-size:11px">'+c.folio+'</td>';
-    html+='<td>'+c.medicamento+'</td>';
+    html+='<td>'+c.medicamento+(c.sin_mover_existencias?'<div style="font-size:10px;color:var(--amber)" title="'+escH_(c.sin_mover_existencias)+'">Sin mover existencias</div>':'')+'</td>';
     html+='<td style="font-family:monospace;font-size:11px">'+c.lote+'</td>';
     html+='<td style="text-align:right">'+cant+'</td>';
     html+='<td style="text-align:right">$'+Number(c.costo_unitario).toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
@@ -7098,6 +7434,7 @@ function _actualizarVisibilidadFiltroSuc(){
   var sel = document.getElementById('lote-filtro-suc');
   if(sel) sel.style.display = perfilActual === 'admin' ? '' : 'none';
 }
+var loteExistenciasVistas_=0;   // lo que había al abrir la ventana
 function abrirEditarLote(id){
   var l=null;
   for(var i=0;i<lotes.length;i++){if(String(lotes[i].id)===String(id)){l=lotes[i];break;}}
@@ -7107,6 +7444,7 @@ function abrirEditarLote(id){
   document.getElementById('lote-existencias').value=l.existencias;
   document.getElementById('lote-costo').value=l.costo;
   document.getElementById('lote-editando-id').value=l.id;
+  loteExistenciasVistas_=Number(l.existencias)||0;
   document.getElementById('lote-alrt').style.display='none';
 
   // Campo caducidad
@@ -7171,10 +7509,16 @@ function guardarEdicionLote(){
   var btn=document.getElementById('btn-guardar-lote');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
 
-  var payload = {accion:'editar_lote', id:id, existencias:existencias, costo:costo};
+  var payload = {accion:'editar_lote', id:id, existencias:existencias, costo:costo, existencias_esperadas:loteExistenciasVistas_, admin_v2:'1'};
   if (nuevaVenc) payload.fecha_vencimiento = nuevaVenc;
 
-  apiPost(payload, function(err){
+  apiPost(payload, function(err, res){
+    if (err || !res || !res.ok) {
+      btn.disabled=false; btn.textContent='Guardar cambios';
+      loteAlrt(err && !err.sesionVencida ? 'El servidor no contestó. El cambio pudo haberse guardado: presiona Actualizar y revisa antes de repetir.' : (res&&(res.mensaje||res.error)) || (err&&err.message) || 'No se guardó el cambio.','e');
+      if (res && res.codigo==='EXISTENCIAS_CAMBIARON') refrescarCompras_();
+      return;
+    }
     for(var i=0;i<lotes.length;i++){
       if(String(lotes[i].id)===String(id)){
         lotes[i].existencias=existencias;
@@ -7349,7 +7693,7 @@ function nlAlrt(msg, tipo) {
   el.textContent = msg;
   el.style.display = 'block';
 }
-function guardarNuevoLote() {
+function guardarNuevoLote(avisosVistos) {
   var medId       = document.getElementById('nl-med-id').value.trim();
   var medNombre   = document.getElementById('nl-med-search').value.trim();
   var loteNum     = document.getElementById('nl-lote').value.trim().toUpperCase();
@@ -7375,35 +7719,23 @@ function guardarNuevoLote() {
            lSuc === sucursal;
   });
 
- var btn = document.getElementById('btn-guardar-nuevo-lote');
+ var avisos = avisosLote_(medId, loteNum, ''), firma = JSON.stringify(avisos);
+  if (avisos.length && avisosVistos !== firma) { avisoConBotones_(document.getElementById('nl-alrt'), avisos, function(){ guardarNuevoLote(firma); }); return; }
+  var btn = document.getElementById('btn-guardar-nuevo-lote');
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Guardando...';
-
-  if (loteExist) {
-    // Lote ya existe — sumar existencias
-    var nuevasExist = Number(loteExist.existencias) + existencias;
-    apiPostViaJSONP({ accion:'editar_lote', id:loteExist.id, med_id:loteExist.med_id, lote:loteExist.lote, existencias:nuevasExist, costo:costo || loteExist.costo, fecha_vencimiento:(venc||'') }, function(err, res) {
-      btn.disabled = false; btn.textContent = 'Guardar lote';
-      if (!err && res && res.ok) {
-        loteExist.existencias = nuevasExist;
-        if (costo) loteExist.costo = costo;
-        renderLotesAdmin();
-        nlAlrt('Lote existente actualizado — ' + nuevasExist + ' pzas en inventario.', 's');
-        setTimeout(cerrarNuevoLote, 1800);
-      } else { nlAlrt('Error al guardar. Intenta de nuevo.', 'e'); }
-    });
-  } else {
-    // Lote nuevo — crear
-    apiPostViaJSONP({ accion:'agregar_lote', med_id:medId, medicamento:medNombre, lote:loteNum,
-      existencias:existencias, costo:costo, precio_venta:0, sucursal:sucursal, fecha_vencimiento:(venc||'') }, function(err, res) {
-      btn.disabled = false; btn.textContent = 'Guardar lote';
-      if (!err && res && res.ok) {
-        apiPostViaJSONP({ accion:'lotes' }, function(){});  // trigger no-op
-        apiGet('lotes', function(e, d) { if (!e && d) { lotes = d.lotes || []; renderLotesAdmin(); } });
-        nlAlrt('Lote creado con ' + existencias + ' pzas.', 's');
-        setTimeout(cerrarNuevoLote, 1800);
-      } else { nlAlrt('Error al crear lote. Intenta de nuevo.', 'e'); }
-    });
-  }
+  // La suma la hace el servidor, sólo si las existencias siguen siendo las que se ven aquí.
+  apiPost({ accion:'agregar_lote', med_id:medId, medicamento:medNombre, lote:loteNum, existencias:existencias, existencias_esperadas:loteExist?Number(loteExist.existencias)||0:0,
+    costo:costo, precio_venta:0, sucursal:sucursal, fecha_vencimiento:(venc||''), admin_v2:'1' }, function(err, res) {
+    btn.disabled = false; btn.textContent = 'Guardar lote';
+    if (!err && res && res.ok) {
+      apiGet('lotes', function(e, d) { if (!e && d) { lotes = d.lotes || []; renderLotesAdmin(); } });
+      nlAlrt(loteExist ? 'Lote existente actualizado — ' + ((Number(loteExist.existencias)||0) + existencias) + ' pzas en inventario.' : 'Lote creado con ' + existencias + ' pzas.', 's');
+      setTimeout(cerrarNuevoLote, 1800);
+      return;
+    }
+    nlAlrt(err && !err.sesionVencida ? 'El servidor no contestó. El lote pudo haberse guardado: presiona Actualizar y revisa antes de repetir.' : (res&&(res.mensaje||res.error)) || (err&&err.message) || 'No se guardó el lote.', 'e');
+    if (res && res.codigo === 'EXISTENCIAS_CAMBIARON') refrescarCompras_();
+  });
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -8362,6 +8694,8 @@ function exportarRecompraCSV() {
 var _hldDatoPago = null;   // datos extraídos del PDF
 var _hldFacturasDisp = []; // facturas únicas con saldo
 function hldInicializar() {
+  hldCambiarTipo_();
+  document.getElementById('hld-filtro-suc-row').style.display = perfilActual==='admin' ? '' : 'none';
   var mapaFacturas = {};
   // Filtrar por sucursal según perfil (igual que el resto del sistema)
   var sucursalActual = perfilActual === 'slp' ? 'SLP' : (perfilActual === 'mty' ? 'MTY' : null);
@@ -8373,21 +8707,17 @@ function hldInicializar() {
     if (!key) return;
     if (!mapaFacturas[key]) {
       mapaFacturas[key] = { uuid:c.uuid, folio:c.folio, fecha:c.fecha, proveedor:c.proveedor,
-        total:0, pagado:0, estado:'pendiente', _totalFactura: Number(c.total_factura)||0 };
+        total:0, pagado:0, estado:'pendiente', _importes:0, _totalFactura:0, sucursales:[] };
     }
-    if (!mapaFacturas[key]._totalFactura) {
-      mapaFacturas[key].total += Number(c.importe)||0;
-    } else {
-      mapaFacturas[key].total = mapaFacturas[key]._totalFactura;
-    }
+    var fac = mapaFacturas[key], suc = String(c.sucursal||'').trim().toUpperCase();
+    if (suc && fac.sucursales.indexOf(suc)<0) fac.sucursales.push(suc);
+    fac._importes += Number(c.importe)||0;
+    fac._totalFactura = Math.max(fac._totalFactura, Number(c.total_factura)||0);
+    fac.total = fac._totalFactura || Math.round(fac._importes*100)/100;
   });
 
   // Calcular monto pagado desde pagosCompras
-  pagosCompras.forEach(function(p){
-    var key = p.uuid_factura;
-    if (!key || !mapaFacturas[key]) return;
-    mapaFacturas[key].pagado += Number(p.monto_pago)||0;
-  });
+  Object.keys(mapaFacturas).forEach(function(key){ mapaFacturas[key].pagado = pagadoFactura_(key); });
 
   // Estado según saldo
   Object.values(mapaFacturas).forEach(function(f){
@@ -8397,230 +8727,243 @@ function hldInicializar() {
     else                   f.estado = 'pendiente';
   });
 
-  _hldFacturasDisp = Object.values(mapaFacturas);
+  // Las más recientes primero; con la misma fecha, la última registrada.
+  _hldFacturasDisp = Object.values(mapaFacturas).reverse().sort(function(a,b){ return hldOrdenFecha_(b.fecha)-hldOrdenFecha_(a.fecha); });
 
   // Poblar select de proveedores
   var provs = [...new Set(_hldFacturasDisp.map(function(f){ return f.proveedor; }))].sort();
-  var sel = document.getElementById('hld-filtro-prov');
-  sel.innerHTML = '<option value="">Todos los proveedores</option>';
-  provs.forEach(function(p){ sel.innerHTML += '<option value="'+p+'">'+p+'</option>'; });
+  var sel = document.getElementById('hld-filtro-prov'), elegido = sel.value;
+  sel.innerHTML = '<option value="">Todos los proveedores</option>'+provs.map(function(p){ return '<option value="'+escH_(p)+'">'+escH_(p)+'</option>'; }).join('');
+  if (provs.indexOf(elegido)>=0) sel.value = elegido;
 
   hldFiltrarFacturas();
 }
+function hldOrdenFecha_(v) {
+  var s=String(v||'').trim(), m=/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s), d;
+  if (/^\d{4}-.*Z$/.test(s)) return Date.parse(s)||0;
+  if (m) return new Date(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0)).getTime()||0;
+  d=leerFechaVencimiento_(s); return d?d.getTime():0;
+}
 function hldFiltrarFacturas() {
-  var prov   = document.getElementById('hld-filtro-prov').value;
-  var estado = document.getElementById('hld-filtro-estado').value;
+  var v=function(id){ return document.getElementById(id).value; };
+  var prov=v('hld-filtro-prov'), estado=v('hld-filtro-estado'), suc=perfilActual==='admin'?v('hld-filtro-suc'):'';
+  var marcadas={}, html='';
+  document.querySelectorAll('.hld-chk:checked').forEach(function(c){ marcadas[c.dataset.uuid]=1; });
   var src = _hldFacturasDisp.filter(function(f){
     if (prov && f.proveedor!==prov) return false;
-    if (estado && f.estado!==estado) return false;
+    if (suc && f.sucursales.indexOf(suc)<0) return false;
+    if (estado==='con_saldo' ? f.estado==='pagado' : estado && f.estado!==estado) return false;
     return true;
   });
-  var html = '';
-  if (!src.length) {
-    html = '<tr><td colspan="8" class="es">Sin facturas para el filtro seleccionado</td></tr>';
-  } else {
-    src.forEach(function(f,i){
-      var saldo = f.total - f.pagado;
-      var estadoBadge = f.estado==='pagado'
-        ? '<span class="status-pill status-ok">Pagado</span>'
-        : f.estado==='parcial'
-        ? '<span class="status-pill status-warn">Parcial</span>'
-        : '<span class="status-pill status-danger">Pendiente</span>';
-      html += '<tr>';
-      html += '<td><input type="checkbox" class="hld-chk" data-idx="'+i+'" data-uuid="'+(f.uuid||f.folio)+'" data-total="'+f.total+'" data-saldo="'+saldo+'" onchange="hldActualizarResumen()"/></td>';
-      html += '<td>'+f.fecha+'</td>';
-      html += '<td>'+f.proveedor+'</td>';
-      html += '<td style="font-family:var(--mono);font-size:11px">'+f.folio+'</td>';
-      html += '<td style="text-align:right">$'+f.total.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-      html += '<td style="text-align:right;color:var(--green)">$'+f.pagado.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-      html += '<td style="text-align:right;font-weight:700;color:var(--amber)">$'+saldo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-      html += '<td>'+estadoBadge+'</td>';
-      html += '</tr>';
-    });
-  }
+  if (!src.length) html = '<tr><td colspan="9" class="es">Sin facturas para el filtro seleccionado</td></tr>';
+  src.forEach(function(f,i){
+    var saldo = Math.round((f.total - f.pagado)*100)/100, u = f.uuid||f.folio, marcada = !!marcadas[u];
+    delete marcadas[u];
+    var estadoBadge = f.estado==='pagado'
+      ? '<span class="status-pill status-ok">Pagado</span>'
+      : f.estado==='parcial'
+      ? '<span class="status-pill status-warn">Parcial</span>'
+      : '<span class="status-pill status-danger">Pendiente</span>';
+    html += '<tr>';
+    html += '<td><input type="checkbox" class="hld-chk" data-idx="'+i+'" data-uuid="'+escH_(u)+'" data-total="'+f.total+'" data-saldo="'+saldo+'"'+(marcada?' checked':'')+' onchange="hldActualizarResumen()"/></td>';
+    html += '<td>'+escH_(f.fecha)+'</td>';
+    html += '<td>'+escH_(f.proveedor)+'</td>';
+    html += '<td style="font-family:var(--mono);font-size:11px">'+escH_(f.folio)+'</td>';
+    html += '<td>'+(f.sucursales.join(' / ')||'Sin sucursal')+'</td>';
+    html += '<td style="text-align:right">'+pesos_(f.total)+(f._totalFactura?'':'<div style="font-size:10px;color:var(--text-3)">suma de renglones, sin IVA</div>')+'</td>';
+    html += '<td style="text-align:right;color:var(--green)">'+pesos_(f.pagado)+'</td>';
+    html += '<td style="text-align:right;font-weight:700;color:var(--amber)">'+pesos_(saldo)+'</td>';
+    html += '<td>'+estadoBadge+'</td>';
+    html += '</tr>';
+  });
   document.getElementById('hld-facturas-body').innerHTML = html;
+  var chks = Array.from(document.querySelectorAll('.hld-chk'));
+  document.getElementById('hld-chk-all').checked = chks.length>0 && chks.every(function(c){ return c.checked; });
+  // Lo que queda en "marcadas" ya no se ve: no sigue marcado ni conserva importe.
+  var ocultas = Object.keys(marcadas);
+  ocultas.forEach(function(u){ delete _hldReparto[u]; });
   hldActualizarResumen();
+  if (ocultas.length) hldAlrt('Se desmarcó '+ocultas.map(folioRegistrado_).join(', ')+' porque ya no está en la lista con estos filtros.','i');
 }
 function hldCheckAll(chk) {
   document.querySelectorAll('.hld-chk').forEach(function(c){ c.checked=chk.checked; });
   hldActualizarResumen();
 }
-function hldActualizarResumen() {
-  var seleccionadas = Array.from(document.querySelectorAll('.hld-chk:checked'));
-  var sumaFacturas = seleccionadas.reduce(function(s,c){ return s+parseFloat(c.dataset.saldo); }, 0);
-  var montoComp = _hldDatoPago ? _hldDatoPago.monto : 0;
-  var diff = montoComp - sumaFacturas;
-
-  var valDiv = document.getElementById('hld-validacion');
-  valDiv.style.display = seleccionadas.length?'block':'none';
-  if (!seleccionadas.length) return;
-
-  document.getElementById('hld-val-comp').textContent = '$'+montoComp.toLocaleString('es-MX',{minimumFractionDigits:2});
-  document.getElementById('hld-val-facturas').textContent = '$'+sumaFacturas.toLocaleString('es-MX',{minimumFractionDigits:2});
-  var diffEl = document.getElementById('hld-val-diferencia');
-  diffEl.textContent = (diff>=0?'+':'') + '$'+diff.toLocaleString('es-MX',{minimumFractionDigits:2});
-  diffEl.style.color = Math.abs(diff)<0.1?'var(--green)':diff>0?'var(--amber)':'var(--red)';
-
-  var alertEl = document.getElementById('hld-alerta-parcial');
-  var parcPanel = document.getElementById('hld-parcialidad-panel');
-  if (montoComp>0 && Math.abs(diff)>1) {
-    alertEl.style.display='block';
-    if (diff<0) {
-      alertEl.style.cssText='display:block;margin-top:8px;padding:7px 10px;border-radius:var(--radius-sm);font-size:12px;background:rgba(245,158,11,.12);color:#fcd34d';
-      alertEl.innerHTML='Atención: El comprobante ('+montoComp.toLocaleString('es-MX',{minimumFractionDigits:2})+') es menor que las facturas seleccionadas. Distribúyelo en el panel de parcialidades.';
-      parcPanel.style.display='block';
-      _renderParcialidades(seleccionadas, montoComp);
-    } else {
-      alertEl.style.cssText='display:block;margin-top:8px;padding:7px 10px;border-radius:var(--radius-sm);font-size:12px;background:rgba(239,68,68,.12);color:#fca5a5';
-      alertEl.innerHTML='El comprobante supera el saldo de las facturas seleccionadas. Verifica la selección.';
-      parcPanel.style.display='none';
-    }
-  } else {
-    alertEl.style.display='none';
-    parcPanel.style.display='none';
+// ── Pagos de crédito: captura, reparto y pagos anteriores (Entrega 2) ──
+var _hldReparto={};   // importes escritos a mano, por factura
+function hldDato_() {
+  var v=function(id){ return String((document.getElementById(id)||{}).value||'').trim(); };
+  return { tipo:perfilActual==='admin' && v('hld-cap-tipo')==='nota_credito' ? 'nota_credito' : 'transferencia', monto:Number(v('hld-cap-monto'))||0, fecha:v('hld-cap-fecha'),
+    clave:v('hld-cap-clave'), concepto:v('hld-cap-concepto'), nota:v('hld-cap-nota'), beneficiario:(_hldDatoPago&&_hldDatoPago.beneficiario)||'' };
+}
+function hldCambiarTipo_() {
+  var admin=perfilActual==='admin', nota=hldDato_().tipo==='nota_credito';
+  document.getElementById('hld-cap-tipo-row').style.display=admin?'':'none';
+  document.getElementById('hld-pdf-zone').style.display=nota?'none':'flex';
+  document.getElementById('hld-cap-clave-row').style.display=nota?'none':'';
+  document.getElementById('hld-cap-nota-row').style.display=nota?'':'none';
+  if (nota) { hldPonerDato_(null); document.getElementById('hld-cap-clave').value=''; }
+}
+// Lo que viene del PDF no se edita; lo que no se pudo leer se captura a mano.
+function hldPonerDato_(dato) {
+  var antes=_hldDatoPago; _hldDatoPago=dato;
+  [['monto','monto'],['fecha','fecha'],['clave','claveRastreo'],['concepto','concepto']].forEach(function(par){
+    var el=document.getElementById('hld-cap-'+par[0]), v=dato?dato[par[1]]:'';
+    if (par[0]==='fecha') v=fechaIso_(v);
+    if (dato || antes) el.value=v||'';
+    el.readOnly=!!v;
+  });
+  if (!dato) {
+    document.getElementById('hld-pdf-input').value='';
+    document.getElementById('hld-pdf-label').textContent='Haz clic para seleccionar PDF de comprobante Albo';
+    document.getElementById('hld-pdf-icon').textContent='PDF';
+    document.getElementById('hld-pdf-preview').style.display='none';
   }
 }
-function _renderParcialidades(seleccionadas, montoDisp) {
-  var html='', restante=montoDisp;
-  seleccionadas.forEach(function(chk, i){
-    var saldo=parseFloat(chk.dataset.saldo);
-    var asignar=Math.min(saldo,restante); restante-=asignar;
+function hldPintarPrevios_(uuids) {
+  var filas=[];
+  uuids.forEach(function(u){
+    var f=(_hldFacturasDisp||[]).filter(function(x){ return (x.uuid||x.folio)===u; })[0]||{folio:u};
+    pagosDeFactura_(u).forEach(function(p){
+      var fecha=leerFechaVencimiento_(p.fecha_pago), clave=String(p.clave_rastreo||'');
+      filas.push('<li>'+escH_(f.folio)+': '+pesos_(p.monto_pago)+' · '+escH_(fecha?textoFechaVencimiento_(fecha):(p.fecha_pago||'sin fecha'))+' · '
+        +(p.folio_nota?'nota de crédito '+escH_(p.folio_nota):clave?'clave …'+escH_(clave.slice(-6)):'sin clave')+'</li>');
+    });
+  });
+  var el=document.getElementById('hld-previos');
+  el.style.display=filas.length?'block':'none';
+  el.innerHTML=filas.length?'<strong>Pagos ya anotados de estas facturas</strong><ul style="margin:4px 0 0 18px">'+filas.join('')+'</ul>':'';
+}
+// La lista va de la más reciente a la más antigua; el reparto propone cubrir primero la más antigua, como antes.
+function hldMarcadas_() { return Array.from(document.querySelectorAll('.hld-chk:checked')).reverse(); }
+function hldUsado_() { var d=hldDato_(); return d.tipo==='transferencia' ? comprobanteUsado_(d.clave) : null; }
+function redibujarCredito_() {
+  var sc=document.getElementById('sc-credito');
+  if (sc && sc.style.display==='block') hldInicializar();
+}
+function hldSumaReparto_() {
+  var s=Array.from(document.querySelectorAll('.hld-parc-input')).reduce(function(t,i){ return t+centavos_(i.value); },0), usado=hldUsado_(), m=quedaComprobante_(hldDato_().monto, usado), el=document.getElementById('hld-parc-suma');
+  el.textContent='Aplicado '+(usado?'ahora ':'')+pesos_(s/100)+' de '+pesos_(m/100)+(usado?' que quedan':'')+(m>s?' · sobran '+pesos_((m-s)/100)+' sin aplicar':m<s?' · se pasa por '+pesos_((s-m)/100):'');
+  el.style.color=m<s?'var(--red)':m>s?'var(--amber)':'var(--green)';
+}
+function hldActualizarResumen() {
+  var seleccionadas = hldMarcadas_();
+  var sumaFacturas = seleccionadas.reduce(function(s,c){ return s+parseFloat(c.dataset.saldo); }, 0);
+  var usado = hldUsado_(), montoTotal = hldDato_().monto, montoComp = quedaComprobante_(montoTotal, usado)/100;
+  var usadoEl = document.getElementById('hld-usado');
+  usadoEl.style.display = usado?'block':'none'; usadoEl.textContent = textoUsado_(usado, montoTotal);
+  var diff = montoComp - sumaFacturas;
+
+  var valDiv = document.getElementById('hld-validacion'), parcPanel = document.getElementById('hld-parcialidad-panel');
+  valDiv.style.display = seleccionadas.length?'block':'none';
+  parcPanel.style.display = seleccionadas.length&&montoTotal>0?'block':'none';
+  hldPintarPrevios_(seleccionadas.map(function(c){ return c.dataset.uuid; }));
+  _renderParcialidades(seleccionadas, montoComp, usado);
+  if (!seleccionadas.length) return;
+
+  document.getElementById('hld-val-comp').textContent = pesos_(montoComp);
+  document.getElementById('hld-val-comp').previousElementSibling.textContent = usado?'Queda del comprobante':'Monto comprobante';
+  document.getElementById('hld-val-facturas').textContent = pesos_(sumaFacturas);
+  var diffEl = document.getElementById('hld-val-diferencia');
+  diffEl.textContent = (diff>=0?'+':'-') + pesos_(Math.abs(diff));
+  diffEl.style.color = Math.abs(diff)<0.1?'var(--green)':diff>0?'var(--amber)':'var(--red)';
+  var alertEl = document.getElementById('hld-alerta-parcial');
+  alertEl.style.cssText='display:'+(montoTotal>0&&Math.abs(diff)>0.01?'block':'none')+';margin-top:8px;padding:7px 10px;border-radius:var(--radius-sm);font-size:12px;background:rgba(245,158,11,.12);color:#fcd34d';
+  alertEl.textContent = diff<0 ? (usado?'Lo que queda del comprobante':'El comprobante')+' es menor que el saldo de las facturas. Indica abajo cuánto va a cada una; con 0 esa factura no se paga.'
+    : (usado?'Lo que queda del comprobante':'El comprobante')+' es mayor que el saldo de las facturas. Solo se anota lo que indiques abajo; el resto queda disponible para otras facturas con la misma clave.';
+}
+function _renderParcialidades(seleccionadas, montoDisp, usado) {
+  var html='', restante=centavos_(montoDisp), cuerpo=document.getElementById('hld-parcialidad-body'), activo=document.activeElement;
+  var hechos=Array.from(cuerpo.querySelectorAll('.hld-parc-input')), foco=hechos.indexOf(activo)>=0?activo.dataset.uuid:'';
+  // Si son las mismas facturas no se vuelven a crear los campos: lo que se está escribiendo no se pierde.
+  var iguales=hechos.length===seleccionadas.length && hechos.every(function(el,i){ return el.dataset.uuid===seleccionadas[i].dataset.uuid; });
+  seleccionadas.forEach(function(chk,i){
+    var saldo=parseFloat(chk.dataset.saldo), u=chk.dataset.uuid, celdas=chk.closest('tr').cells;
+    var yaEsta=usado&&usado.facturas[String(u).trim().toUpperCase()];   // la misma clave no se repite en una factura
+    var asignar=yaEsta?0:Math.max(0,Math.min(centavos_(saldo),restante)); restante-=asignar;
+    var aMano=Object.prototype.hasOwnProperty.call(_hldReparto,u), valor=aMano?_hldReparto[u]:(asignar/100).toFixed(2);
+    if (iguales) {
+      hechos[i].dataset.saldo=saldo; hechos[i].closest('tr').cells[2].textContent=pesos_(saldo);
+      if (!aMano) hechos[i].value=valor;
+      return;
+    }
     html+='<tr>';
-    html+='<td style="font-family:var(--mono);font-size:11px">'+chk.closest('tr').cells[3].textContent+'</td>';
-    html+='<td>'+chk.closest('tr').cells[1].textContent+'</td>';
-    html+='<td style="text-align:right">$'+saldo.toLocaleString('es-MX',{minimumFractionDigits:2})+'</td>';
-    html+='<td><input type="number" class="hld-parc-input" data-uuid="'+chk.dataset.uuid+'" data-saldo="'+saldo
-      +'" value="'+asignar.toFixed(2)+'" min="0" max="'+saldo+'" step="0.01" style="width:110px;text-align:right;font-family:var(--mono)"/></td>';
+    html+='<td style="font-family:var(--mono);font-size:11px">'+escH_(celdas[3].textContent)+'</td>';
+    html+='<td>'+escH_(celdas[2].textContent)+'</td>';
+    html+='<td style="text-align:right">'+pesos_(saldo)+'</td>';
+    html+='<td style="text-align:right"><input type="number" class="hld-parc-input" data-uuid="'+escH_(u)+'" data-saldo="'+saldo
+      +'" value="'+escH_(valor)+'" min="0" step="0.01" oninput="_hldReparto[this.dataset.uuid]=this.value;hldSumaReparto_()" style="width:110px;text-align:right;font-family:var(--mono)"/></td>';
     html+='</tr>';
   });
-  document.getElementById('hld-parcialidad-body').innerHTML=html;
+  if (!iguales) {
+    cuerpo.innerHTML=html;
+    if (foco) cuerpo.querySelectorAll('.hld-parc-input').forEach(function(el){ if (el.dataset.uuid===foco) el.focus(); });
+  }
+  hldSumaReparto_();
 }
 function onHldPdfFile(input) {
   if (!input.files[0]) return;
   var file = input.files[0];
   var reader = new FileReader();
   reader.onload = function(e) {
-    var dataUrl = e.target.result;
-    _parsearPdfAlbo(dataUrl, function(dato){
-      if (!dato || !dato.monto) { 
-        alert('No se pudo extraer el monto del PDF. Verifica que sea un comprobante Albo.');
-        return; 
+    _parsearPdfAlbo(e.target.result, function(dato){
+      if (!dato || !dato.monto) {
+        hldPonerDato_(null); hldActualizarResumen();
+        hldAlrt('No se pudo leer el PDF '+file.name+'. No se registró nada: captura a mano fecha, monto, clave y concepto.','e');
+        return;
       }
-      _hldDatoPago = dato;
-      _hldDatoPago._dataUrl = dataUrl;
+      hldPonerDato_(dato); _hldReparto={};
       document.getElementById('hld-pdf-label').textContent = file.name;
       document.getElementById('hld-pdf-icon').textContent = 'OK';
-      document.getElementById('hld-monto-comp').textContent = '$' + dato.monto.toLocaleString('es-MX',{minimumFractionDigits:2});
+      document.getElementById('hld-monto-comp').textContent = pesos_(dato.monto);
       document.getElementById('hld-fecha-comp').textContent = dato.fecha;
       document.getElementById('hld-benef-comp').textContent = dato.beneficiario;
       document.getElementById('hld-pdf-preview').style.display = 'block';
+      var faltan=[['fecha',fechaIso_(dato.fecha)],['clave',dato.claveRastreo]].filter(function(x){ return !x[1]; }).map(function(x){ return x[0]; });
+      if (faltan.length) hldAlrt('Del PDF no se pudo leer: '+faltan.join(' y ')+'. Captúrala a mano.','i');
       hldActualizarResumen();
     });
   };
   reader.readAsDataURL(file);
 }
 function hldRegistrarPago() {
-  var seleccionadas = Array.from(document.querySelectorAll('.hld-chk:checked'));
+  var seleccionadas = hldMarcadas_();
   if (!seleccionadas.length) { hldAlrt('Selecciona al menos una factura.','e'); return; }
-  if (!_hldDatoPago) { hldAlrt('Sube el comprobante de pago Albo.','e'); return; }
-
+  var dato=hldDato_(), importes={};
+  if (!(dato.monto>0)) { hldAlrt('Sube el comprobante de pago Albo o captura sus datos a mano.','e'); return; }
+  document.querySelectorAll('.hld-parc-input').forEach(function(i){ importes[i.dataset.uuid]=i.value; });
+  if (dato.tipo==='transferencia' && dato.concepto) dato.concepto='Pago crédito '+dato.concepto;
+  var pago=armarPago_(dato, seleccionadas.map(function(chk){
+    var u=chk.dataset.uuid, f=(_hldFacturasDisp||[]).filter(function(x){ return (x.uuid||x.folio)===u; })[0]||{};
+    return { uuid_factura:u, folio_factura:f.folio||'', proveedor:f.proveedor||'', monto:Number(importes[u])||0 };
+  }));
   var btn=document.getElementById('btn-hld-registrar');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Registrando...';
-
-  var parcInputs = document.querySelectorAll('.hld-parc-input');
-  var parcMap = {};
-  parcInputs.forEach(function(inp){ parcMap[inp.dataset.uuid]=parseFloat(inp.value)||0; });
-
-  var tareas = seleccionadas.map(function(chk){
-    var saldo = parseFloat(chk.dataset.saldo);
-    var montoPago = parcInputs.length && parcMap[chk.dataset.uuid] ? parcMap[chk.dataset.uuid] : saldo;
-    return { uuid:chk.dataset.uuid, saldo:saldo, montoPago:montoPago };
-  });
-
-  // Perfil MTY/SLP: se manda su sucursal. Admin: el servidor la deduce de la factura y, si es ambigua, se pregunta aquí.
-  var sucursalPerfil = perfilActual === 'slp' ? 'SLP' : (perfilActual === 'mty' ? 'MTY' : '');
-  var registradas = [], yaRegistradas = [], fallos = [];
-  var idx = 0;
-
-  function datosFactura(uuid) {
-    var f = (_hldFacturasDisp || []).filter(function(x){ return (x.uuid || x.folio) === uuid; })[0];
-    return f || { folio: uuid, proveedor: '' };
-  }
-
-  // UNA sola llamada por factura (antes eran dos y cada pago quedaba duplicado en comprobantes_albo).
-  function enviar(t, sucursal, cb) {
-    var f = datosFactura(t.uuid);
-    var datos = { accion:'registrar_pago_compra', uuid_factura:t.uuid, folio_factura:f.folio||'', proveedor:f.proveedor||'',
-      monto_pago:t.montoPago, fecha_pago:_hldDatoPago.fecha, clave_rastreo:_hldDatoPago.claveRastreo,
-      concepto:'Pago crédito '+_hldDatoPago.concepto, beneficiario:_hldDatoPago.beneficiario };
-    if (sucursal) datos.sucursal = sucursal;
-    apiPostViaJSONP(datos, cb);
-  }
-
-  function siguiente() {
-    if (idx>=tareas.length) { terminar(); return; }
-    var t = tareas[idx++];
-    var f = datosFactura(t.uuid);
-    function resultado(err, res, yaPregunto) {
-      if (err || !res) { fallos.push({ folio:f.folio, motivo:(err && err.message) || 'el servidor no respondió' }); return siguiente(); }
-      if (res.ok) { registradas.push(f.folio); return siguiente(); }
-      if (res.duplicado) { yaRegistradas.push(f.folio); return siguiente(); }
-      if (res.error === 'sucursal_no_determinada' && !yaPregunto) {
-        var resp = prompt('La factura '+f.folio+' ('+(f.proveedor||'')+') aparece en más de una sucursal.\n¿A qué sucursal aplica este pago? Escribe MTY o SLP (Cancelar = no registrar este pago).');
-        var s = String(resp||'').trim().toUpperCase();
-        if (s === 'MTY' || s === 'SLP') { return enviar(t, s, function(e2, r2){ resultado(e2, r2, true); }); }
-        fallos.push({ folio:f.folio, motivo:'no se eligió una sucursal' });
-        return siguiente();
-      }
-      fallos.push({ folio:f.folio, motivo:res.mensaje || res.error || res.msg || 'el servidor rechazó el pago' });
-      siguiente();
+  enviarPago_(pago, function(estado,msg,res){
+    btn.disabled=false; btn.textContent='Registrar pago y conciliar';
+    if (estado!=='ok') {
+      hldAlrt(estado==='duda' ? 'Sin confirmar: '+msg+' El pago pudo haberse guardado. Presiona "Consultar resultado"; no se duplica.' : msg, estado==='cancelado'?'i':'e');
+      return;
     }
-    enviar(t, sucursalPerfil, function(err, res){ resultado(err, res, false); });
-  }
-
-  function terminar() {
-    var n = tareas.length, okTotal = registradas.length + yaRegistradas.length;
-    var resumen = fallos.length
-      ? 'Se registró el pago de '+okTotal+' de '+n+' factura(s). NO se registró: '+fallos.map(function(x){ return x.folio+' ('+x.motivo+')'; }).join('; ')+'.'
-      : (registradas.length
-          ? 'Pago registrado y conciliado con '+registradas.length+' factura(s).'
-            + (yaRegistradas.length ? ' ('+yaRegistradas.length+' ya estaba(n) registrada(s) con la misma clave de rastreo.)' : '')
-          : 'Este pago ya estaba registrado para '+yaRegistradas.length+' factura(s) (misma clave de rastreo). No se duplicó.');
-    var tipo = fallos.length ? 'e' : 's';
-    // Refrescar pagosCompras para actualizar estados en pantalla
-    apiGet('get_all', function(e,d){
-      if (!e && d) { pagosCompras = (d.pagos_compras)||[]; compras = (d.compras)||[]; }
-      btn.disabled=false; btn.textContent='Registrar pago y conciliar';
-      hldAlrt(resumen, tipo);
-      setTimeout(function(){
-        apiGet('get_all', function(e2,d2){
-          if (!e2 && d2) pagosCompras = (d2.pagos_compras)||[];
-          if (!fallos.length) hldLimpiar();   // con fallos se conserva el comprobante para reintentar tras corregir el dato
-          hldInicializar();
-          hldAlrt(resumen, tipo);              // hldLimpiar oculta el aviso; se vuelve a mostrar
-        });
-      }, 2500);
+    var resumen=textoPagoOk_(res);
+    hldLimpiar(); hldAlrt(resumen,'s');
+    refrescarCompras_(function(bien){
+      hldAlrt(resumen+(bien?'':' La lista no se pudo actualizar: presiona Actualizar antes de registrar otro pago.'),'s');
     });
-  }
-
-  siguiente();
+  });
 }
 function hldLimpiar() {
-  _hldDatoPago=null;
-  document.getElementById('hld-pdf-input').value='';
-  document.getElementById('hld-pdf-label').textContent='Haz clic para seleccionar PDF de comprobante Albo';
-  document.getElementById('hld-pdf-icon').textContent='PDF';
-  document.getElementById('hld-pdf-preview').style.display='none';
-  document.getElementById('hld-validacion').style.display='none';
-  document.getElementById('hld-parcialidad-panel').style.display='none';
+  _hldReparto={}; hldPonerDato_(null);
+  ['monto','fecha','clave','concepto','nota'].forEach(function(k){ var el=document.getElementById('hld-cap-'+k); el.value=''; el.readOnly=false; });
   document.querySelectorAll('.hld-chk').forEach(function(c){ c.checked=false; });
   document.getElementById('hld-chk-all').checked=false;
   document.getElementById('hld-alrt').style.display='none';
+  hldActualizarResumen();
 }
 function hldAlrt(msg, tipo) {
   var el=document.getElementById('hld-alrt');
   el.style.display='block';
-  el.className='alrt alrt-'+(tipo==='s'?'ok':tipo==='e'?'err':'warn');
+  el.className='alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali');
   el.textContent=msg;
 }
 
@@ -8634,6 +8977,7 @@ function abrirGfComprobante(uuid, proveedor, total) {
     '<strong>'+proveedor+'</strong> · Total: <strong>$'+total.toLocaleString('es-MX',{minimumFractionDigits:2})+'</strong>'
     +'<div style="font-size:10px;color:var(--text-3);margin-top:3px;font-family:var(--mono)">UUID: '+uuid+'</div>';
   document.getElementById('gf-comp-pdf-input').value='';
+  gfPonerDato_(null);
   document.getElementById('gf-comp-pdf-label').textContent='Seleccionar PDF de comprobante Albo';
   document.getElementById('gf-comp-pdf-icon').textContent='PDF';
   document.getElementById('gf-comp-pdf-preview').style.display='none';
@@ -8650,9 +8994,10 @@ function onGfCompPdfFile(input) {
   reader.onload = function(e) {
     var dataUrl = e.target.result;
     _parsearPdfAlbo(dataUrl, function(dato){
-      if (!dato || !dato.monto) { alert('No se pudo extraer el monto del PDF.'); return; }
+      if (!dato || !dato.monto) { gfPonerDato_(null); gfAlrt_('No se pudo leer el PDF. Captura a mano fecha, monto, clave y concepto.','e'); return; }
       _gfCompDato = dato;
       _gfCompDato._dataUrl = dataUrl;
+      gfPonerDato_(dato);
       document.getElementById('gf-comp-monto').textContent = '$' + dato.monto.toLocaleString('es-MX',{minimumFractionDigits:2});
       document.getElementById('gf-comp-fecha').textContent = dato.fecha;
       document.getElementById('gf-comp-pdf-label').textContent = file.name;
@@ -8662,17 +9007,33 @@ function onGfCompPdfFile(input) {
   };
   reader.readAsDataURL(file);
 }
+function gfAlrt_(msg, tipo) { var el=document.getElementById('gf-comp-alrt'); el.style.display='block'; el.className='alrt '+(tipo==='s'?'als':tipo==='e'?'ale':'ali'); el.textContent=msg; }
+function gfPonerDato_(dato) {
+  [['monto','monto'],['fecha','fecha'],['clave','claveRastreo'],['concepto','concepto']].forEach(function(par){
+    var el=document.getElementById('gf-cap-'+par[0]), v=dato?dato[par[1]]:''; if (par[0]==='fecha') v=fechaIso_(v);
+    el.value=v||''; el.readOnly=!!v;
+  });
+  gfSugerirImporte_();
+}
+var _gfSugerido='';
+function gfSugerirImporte_() {
+  var m=Number(document.getElementById('gf-cap-monto').value)||0, saldo=Math.max(0,_gfCompTotal-pagadoFactura_(_gfCompUuid));
+  var usado=comprobanteUsado_(document.getElementById('gf-cap-clave').value), aviso=document.getElementById('gf-usado'), el=document.getElementById('gf-cap-importe');
+  aviso.style.display=usado?'block':'none'; aviso.textContent=textoUsado_(usado,m);
+  var activo=document.activeElement, sugerido=m>0?Math.min(quedaComprobante_(m,usado)/100,saldo).toFixed(2):'';
+  if (activo && activo.id==='gf-cap-clave' && el.value!==_gfSugerido) return;   // importe escrito a mano
+  el.value=_gfSugerido=sugerido;
+}
 function guardarGfComprobante() {
-  if (!_gfCompDato) { var el=document.getElementById('gf-comp-alrt'); el.style.display='block'; el.className='alrt alrt-err'; el.textContent='Sube el PDF primero.'; return; }
+  var v=function(k){ return String(document.getElementById('gf-cap-'+k).value||'').trim(); }, uuid=_gfCompUuid;
+  var pago=armarPago_({ monto:v('monto'), fecha:v('fecha'), clave:v('clave'), concepto:v('concepto'), beneficiario:(_gfCompDato&&_gfCompDato.beneficiario)||'' },
+    [{ uuid_factura:uuid, folio_factura:'', proveedor:'', monto:Number(v('importe'))||0 }]);
   var btn=document.getElementById('btn-gf-comp-guardar');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
-  apiPost({ accion:'guardar_comprobante_albo', uuid_factura:_gfCompUuid, folio_factura:'',
-    proveedor:'', monto_pagado:_gfCompDato.monto, fecha_pago:_gfCompDato.fecha,
-    concepto:_gfCompDato.concepto, clave_rastreo:_gfCompDato.claveRastreo,
-    beneficiario:_gfCompDato.beneficiario }, function(err){
+  enviarPago_(pago, function(estado,msg,res){
     btn.disabled=false; btn.textContent='Guardar y conciliar';
-    if (!err) { cerrarGfCompModal(); } 
-    else { var el=document.getElementById('gf-comp-alrt'); el.style.display='block'; el.className='alrt alrt-err'; el.textContent='Error al guardar: '+err; }
+    if (estado==='ok') { gfAlrt_(textoPagoOk_(res),'s'); refrescarCompras_(); setTimeout(function(){ if (_gfCompUuid===uuid) cerrarGfCompModal(); },1800); return; }
+    gfAlrt_(estado==='duda'?'Sin confirmar: '+msg+' El pago pudo haberse guardado. Presiona "Consultar resultado"; no se duplica.':msg, estado==='cancelado'?'i':'e');
   });
 }
 
@@ -9072,7 +9433,7 @@ function aplicarDevolucionCompra() {
 
   // Encontrar lote en inventario
   var loteObj = null;
-  for (var i = 0; i < lotes.length; i++) {
+  for (var i = 0; i < lotes.length && !c.sin_mover_existencias; i++) {
     if (String(lotes[i].med_id) === String(c.med_id) &&
         String(lotes[i].lote).toUpperCase() === String(c.lote).toUpperCase()) {
       loteObj = lotes[i]; break;
@@ -9113,7 +9474,7 @@ function aplicarDevolucionCompra() {
 
   if (loteObj && existActual > 0) {
     var nuevasExist = existActual - piezasADescontar;
-    apiPost({ accion: 'editar_lote', id: loteObj.id, existencias: nuevasExist, costo: loteObj.costo },
+    apiPost({ accion: 'editar_lote', id: loteObj.id, existencias: nuevasExist, costo: loteObj.costo, admin_v2: '1' },
       function(err) {
         if (!err) { loteObj.existencias = nuevasExist; renderLotesAdmin(); }
         apiPost({ accion: 'borrar_compra', folio: c.folio, lote: c.lote, med_id: c.med_id },
@@ -9331,7 +9692,7 @@ function aplicarCargaXlsx() {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span>Aplicando...';
 
-  var ok = 0, err = 0;
+  var ok = 0, err = 0, motivos = [];
 
   function siguiente(idx) {
     if (idx >= _xlsxFilas.length) {
@@ -9341,12 +9702,13 @@ function aplicarCargaXlsx() {
         apiGet('lotes', function(e,d){ if(!e&&d){ lotes=d.lotes||[]; renderLotesAdmin(); renderInventario(); } });
         setTimeout(limpiarXlsx, 3000);
       } else {
-        xlsxAlrt('Se cargaron '+ok+' lotes. '+err+' errores.','e');
+        xlsxAlrt('Se cargaron '+ok+' lotes. '+err+' sin cargar: '+motivos.join('; ')+'. Al reintentar sólo se mandan los que faltan.','e');
       }
       return;
     }
 
     var f = _xlsxFilas[idx];
+    if (f.cargada) { ok++; siguiente(idx+1); return; }
     // Obtener nombre del medicamento
     var medNombre = '';
     for (var i=0;i<medicamentos.length;i++) {
@@ -9357,25 +9719,23 @@ function aplicarCargaXlsx() {
     var loteExist = null;
     for (var i=0;i<lotes.length;i++) {
       if (String(lotes[i].med_id)===String(f.medId) &&
-          String(lotes[i].lote).toUpperCase()===String(f.lote).toUpperCase()) {
+          String(lotes[i].lote).toUpperCase()===String(f.lote).toUpperCase() &&
+          (String(lotes[i].sucursal||'').toUpperCase()||'MTY')===suc) {
         loteExist = lotes[i]; break;
       }
     }
 
-    function done(success) { if(success) ok++; else err++; siguiente(idx+1); }
-
-    if (loteExist) {
-      // Sumar existencias al lote ya existente
-      var nuevas = Number(loteExist.existencias) + f.existencias;
-      apiPost({ accion:'editar_lote', id:loteExist.id,
-                existencias:nuevas, costo:f.costo||loteExist.costo, fecha_vencimiento:(f.fecha_vencimiento||'') },
-        function(e){ done(!e); });
-    } else {
-      // Crear lote nuevo
-      apiPost({ accion:'agregar_lote', med_id:f.medId, medicamento:medNombre,
-                lote:f.lote, existencias:f.existencias, costo:f.costo, sucursal:suc },
-        function(e){ done(!e); });
-    }
+    var vistas = loteExist ? Number(loteExist.existencias)||0 : 0;
+    // La suma la hace el servidor, sólo si las existencias siguen siendo las que se ven aquí.
+    apiPost({ accion:'agregar_lote', med_id:f.medId, medicamento:medNombre, lote:f.lote, existencias:f.existencias, existencias_esperadas:vistas,
+              costo:f.costo, sucursal:suc, fecha_vencimiento:(f.fecha_vencimiento||''), admin_v2:'1' }, function(e, res){
+      if (!e && res && res.ok) {
+        f.cargada = true; ok++;
+        if (loteExist) loteExist.existencias = vistas + f.existencias;
+        else lotes.push({ id:res.id||'', med_id:f.medId, medicamento:medNombre, lote:f.lote, existencias:f.existencias, costo:f.costo, precio_venta:0, sucursal:suc });
+      } else { err++; motivos.push(f.lote+' ('+((res&&(res.mensaje||res.error))||(e&&e.sesionVencida?e.message:'el servidor no contestó; revisa el lote antes de reintentar'))+')'); }
+      siguiente(idx+1);
+    });
   }
 
   siguiente(0);
