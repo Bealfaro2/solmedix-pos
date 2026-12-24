@@ -367,6 +367,7 @@ select option{background:var(--surface-3)}
 .btn-clear{background:transparent;border-color:transparent;color:var(--text-2);padding-left:18px;padding-right:18px}
 .btn-clear:hover{background:rgba(148,163,184,.06);border-color:var(--border);color:var(--text)}
 .sale-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:14px}
+.sale-panel > [inert]{opacity:.55}
 .btn-save{min-height:46px;padding:10px 20px;font-weight:650;font-size:13px;min-width:225px}
 
 /* Carrito, total y pagos */
@@ -643,6 +644,8 @@ table.it{font-size:12px;margin-top:6px}
           <div id="pagos-list"></div>
           <div id="pagos-msg" style="font-size:11px;color:#e5484d;margin-top:2px"></div>
         </div>
+        <p id="aviso-memoria" class="alrt ale" role="alert" hidden></p>
+        <p id="venta-recuperada" class="alrt als" role="status" hidden></p>
         <div class="sale-actions">
           <button class="btn btn-clear" onclick="limpiar()">Limpiar</button>
           <button class="btn btnp btn-save" id="btn-guardar" onclick="guardar()"><span class="ui-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h12l2 2v14H5z"/><path d="M8 4v6h8V4M8 16h8"/></svg></span>Guardar y generar ticket</button>
@@ -661,7 +664,9 @@ table.it{font-size:12px;margin-top:6px}
           <button class="tab tab-orders" id="tped" onclick="tab('ped')"><span class="ui-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span>Pedidos</button>
           <button class="tab tab-delivery" id="tpedom" onclick="tab('pedom')"><span class="ui-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span>Domicilio</button>
         </div>
-        <div id="vh"><p id="revision-folio-h" hidden></p><div id="lista" class="es">Cargando ventas...</div></div>
+        <div id="vh"><p id="revision-folio-h" hidden></p><div id="lista" class="es">Cargando ventas...</div>
+          <p style="margin-top:10px"><button type="button" class="btn btns" id="btn-bitacora" onclick="copiarBitacora()">Copiar bitácora</button> <span id="bitacora-aviso" role="status" style="font-size:12px"></span></p>
+          <textarea id="bitacora-texto" readonly rows="8" style="width:100%;font-size:11px" hidden></textarea></div>
         <div id="vb" style="display:none">
           <div class="fr"><label>Buscar por cliente, folio o clave</label>
             <input type="text" id="bq" placeholder="Nombre, folio o clave SMX-..." oninput="buscar()"/>
@@ -893,6 +898,7 @@ function vigilarConciliacionLocal(){
   vigilanciaConciliacionLocal=null;
   comprobarRevisionStockLocal();
   if(typeof completarResumenVentaRevision_==='function')completarResumenVentaRevision_();
+  if(typeof actualizarBotonVenta_==='function')actualizarBotonVenta_();
   if(!tokenConciliacionVigenteLocal()){
     if(typeof limpiarResultadosFiscales_==='function')limpiarResultadosFiscales_();
     if(typeof limpiarRevisionFolios==='function')limpiarRevisionFolios();
@@ -1134,6 +1140,384 @@ document.getElementById('logo-inicio').src = LOGO;
 // Fase C: config se carga únicamente después de autenticar la sesión.
 document.getElementById('logo-panel').src = LOGO;
 
+/* ── A1 (23/12/2026): memoria, bitácora, pestañas y estado del botón de guardar ── */
+// Acciones que Apps Script ya acepta por POST. Un envío que falla por aquí nunca se repite por JSONP.
+var ACCIONES_POR_POST = ['guardar_venta_transaccional','marcar_pedido_convertido','consultar_conversion_pedido','guardar_caja',
+  'guardar_pedido','cancelar_pedido','actualizar_anticipo_pedido','actualizar_guia_pedido','guardar_cliente'];
+var ESPERA_ENVIO_MS = 60000;            // sin respuesta en 60 s: resultado incierto. El servidor puede seguir trabajando.
+var ESPERA_CONSULTA_MS = 20000;
+var VIDA_ENVIO_MS = 6 * 60 * 1000;      // Apps Script corta una ejecución a los 6 minutos.
+
+// Memoria del navegador: distingue "no hay nada guardado" de "no se puede leer".
+var MEMORIA_TEXTO = 'Una extensión del navegador está impidiendo que el POS lea su memoria. Desactívala para esta página.';
+var MEMORIA_TEXTO_PARCIAL = 'Una extensión del navegador interfiere con el POS. Puedes seguir vendiendo; avisa a Administración.';
+var memoriaClave = 'solmedix.pos.memoria.v1';
+var memoriaFallaEnRespuesta = false;
+function memoriaLeeSonda_() { try { return window.localStorage.getItem(memoriaClave) === '1'; } catch (e) { return false; } }
+function memoriaLegible_() {
+  if (memoriaLeeSonda_()) return true;
+  try { window.localStorage.setItem(memoriaClave, '1'); } catch (e) {}
+  return memoriaLeeSonda_();
+}
+function memoriaMostrarAviso_() {
+  var n = document.getElementById('aviso-memoria');
+  if (!n) return;
+  // Si sólo falla dentro de la respuesta, el POS ya la atiende fuera: se informa, no se pide apagar nada.
+  var bloqueada = !memoriaLegible_(), visible = memoriaFallaEnRespuesta || bloqueada;
+  var texto = bloqueada ? MEMORIA_TEXTO : MEMORIA_TEXTO_PARCIAL, clase = bloqueada ? 'alrt ale' : 'alrt ali';
+  if (visible && n.textContent !== texto) n.textContent = texto;
+  if (visible && n.className !== clase) n.className = clase;
+  if (n.hidden === visible) n.hidden = !visible;
+}
+// Algunas extensiones impiden leer la memoria sólo mientras se atiende la respuesta del servidor:
+// se comprueba ahí mismo y la respuesta se atiende después, ya fuera de ella.
+function fueraDeLaRespuesta_(fn) {
+  var leia = memoriaLeeSonda_();
+  setTimeout(function() {
+    if (!leia && memoriaLeeSonda_()) memoriaFallaEnRespuesta = true;
+    memoriaMostrarAviso_();
+    fn();
+  }, 0);
+}
+
+// Bitácora local de las últimas 10 ventas. Sin clientes, productos, importes, contraseñas ni sesión.
+var BITACORA_RESULTADOS = ['sin_respuesta','sin_conexion','sesion_vencida','servidor_ocupado','registrada','no_encontrada','completada','fallida',
+  'otro','otra_pestana','pedido_confirmado','pedido_sin_confirmar'];
+var bitacoraClave = 'solmedix.pos.bitacora.v1';
+var bitacoraVentas = [];
+function bitacoraGuardada_() {
+  try {
+    var d = JSON.parse(window.localStorage.getItem(bitacoraClave) || '[]');
+    return Array.isArray(d) ? d.filter(function(v) { return v && typeof v.ref === 'string' && Number.isFinite(v.inicio) && Array.isArray(v.pasos); }) : [];
+  } catch (e) { return []; }
+}
+// Junta lo de esta pestaña con lo guardado por otras.
+function bitacoraTodas_() {
+  var todas = bitacoraVentas.slice();
+  bitacoraGuardada_().forEach(function(g) {
+    var i = todas.findIndex(function(v) { return v.ref === g.ref; });
+    if (i < 0) todas.push(g); else if (g.pasos.length > todas[i].pasos.length) todas[i] = g;
+  });
+  return todas.sort(function(a, b) { return b.inicio - a.inicio; }).slice(0, 10);
+}
+function bitacoraPaso_(operationId, paso, resultado, folio) {
+  try {
+    var ref = String(operationId || '').slice(-6), ahora = Date.now(), legible = memoriaLeeSonda_() && !memoriaFallaEnRespuesta;
+    if (!ref) return;
+    var todas = bitacoraTodas_();
+    var venta = todas.find(function(v) { return v.ref === ref; });
+    if (!venta) { venta = { ref:ref, inicio:ahora, folio:0, pasos:[] }; todas.push(venta); }
+    // El resultado sale de una lista cerrada: un mensaje del servidor podría traer datos.
+    var r = String(resultado || '');
+    if (r && BITACORA_RESULTADOS.indexOf(r) < 0 && RECHAZOS_SIN_ESCRITURA.indexOf(r) < 0) r = 'otro';
+    venta.pasos.push([ahora, paso, r, legible ? 1 : 0]);
+    if (venta.pasos.length > 40) venta.pasos.splice(5, venta.pasos.length - 40);
+    if (Number.isSafeInteger(Number(folio)) && Number(folio) > 0) venta.folio = Number(folio);
+    bitacoraVentas = todas.sort(function(a, b) { return b.inicio - a.inicio; }).slice(0, 10);
+    window.localStorage.setItem(bitacoraClave, JSON.stringify(bitacoraVentas));
+  } catch (e) { /* La bitácora nunca detiene una venta. */ }
+}
+function bitacoraError_(err) {
+  return err && err.sesionVencida ? 'sesion_vencida' : err && err.message === 'timeout_escritura' ? 'sin_respuesta' : 'sin_conexion';
+}
+function bitacoraTexto_() {
+  var ventasB = bitacoraTodas_();
+  function hora(ms, conFecha) {
+    var o = { timeZone:'America/Monterrey', hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit' };
+    if (conFecha) { o.day = '2-digit'; o.month = '2-digit'; }
+    return new Date(ms).toLocaleString('es-MX', o);
+  }
+  return ['Bitácora de ventas del POS (A1). Copiada ' + hora(Date.now(), true) + '. Memoria legible: ' + (memoriaLegible_() ? 'sí' : 'no') +
+    (memoriaFallaEnRespuesta ? '; falla dentro de la respuesta del servidor' : '')].concat(ventasB.map(function(v) {
+      var fin = v.pasos.length ? v.pasos[v.pasos.length - 1] : [v.inicio, '', ''];
+      return 'Referencia …' + v.ref + ' · ' + hora(v.inicio, true) + ' · folio ' + (v.folio || 'sin confirmar') + ' · ' +
+        ((fin[0] - v.inicio) / 1000).toFixed(1) + ' s\n' + v.pasos.map(function(p) {
+          return '  ' + hora(p[0]) + ' ' + p[1] + (p[2] ? ': ' + p[2] : '') + (p[3] ? '' : ' [memoria bloqueada]');
+        }).join('\n');
+    })).join('\n\n') + (ventasB.length ? '' : '\n\nSin ventas anotadas todavía.');
+}
+function copiarBitacora() {
+  var texto = bitacoraTexto_(), aviso = document.getElementById('bitacora-aviso'), area = document.getElementById('bitacora-texto');
+  function aMano() { area.value = texto; area.hidden = false; area.focus(); area.select(); aviso.textContent = 'No se pudo copiar sola. Selecciona el texto y presiona Ctrl+C.'; }
+  try {
+    navigator.clipboard.writeText(texto).then(function() { area.hidden = true; aviso.textContent = 'Bitácora copiada.'; }).catch(aMano);
+  } catch (e) { aMano(); }
+}
+
+// Operaciones que esta página sabe resueltas: confirmadas por el servidor, rechazadas sin escritura o nunca enviadas.
+// Si la extensión impide anotar el cierre, la página actual se libera igual; al recargar se vuelve a consultar.
+var operacionesResueltas = Object.create(null);
+
+// Otra pestaña: cada venta en proceso toma un candado del navegador, que se suelta solo si la pestaña se cierra.
+var pestanaVenta = { propia:'', soltar:null, convirtiendo:'', revisada:'', otra:'', consultada:'' };
+function candadosPestana_() { return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null; }
+function candadoVenta_(operationId) { return 'solmedix.pos.venta.' + operationId; }
+function retenerPestana_(operationId) {
+  var candados = candadosPestana_();
+  if (!candados || pestanaVenta.propia === operationId) return;
+  soltarPestana_();
+  pestanaVenta.propia = operationId;
+  candados.request(candadoVenta_(operationId), function() {
+    return new Promise(function(listo) { if (pestanaVenta.propia === operationId) pestanaVenta.soltar = listo; else listo(); });
+  }).catch(function() {});
+}
+function soltarPestana_() {
+  var soltar = pestanaVenta.soltar;
+  pestanaVenta.propia = ''; pestanaVenta.soltar = null;
+  if (soltar) soltar();
+}
+// Una venta retenida que no es de esta pestaña: si otra la está guardando, lo dice y espera; si nadie la tiene, consulta una vez.
+function revisarVentaAjena_(operationId) {
+  if (pestanaVenta.propia === operationId) return;
+  if (pestanaVenta.revisada !== operationId) {
+    pestanaVenta.revisada = operationId; pestanaVenta.otra = 'revisando';
+    var candados = candadosPestana_();
+    var terminar = function() {
+      if (pestanaVenta.revisada !== operationId) return;
+      pestanaVenta.otra = '';
+      actualizarBotonVenta_();
+    };
+    if (!candados) { pestanaVenta.otra = ''; }
+    else setTimeout(function() {   // la otra pestaña anota la venta y toma el candado casi a la vez
+      candados.request(candadoVenta_(operationId), { ifAvailable:true }, function(candado) { return !!candado; }).then(function(libre) {
+        if (libre) return;
+        if (pestanaVenta.revisada === operationId) { pestanaVenta.otra = 'guardando'; actualizarBotonVenta_(); }
+        return candados.request(candadoVenta_(operationId), function() {});
+      }).then(terminar, terminar);
+    }, 300);
+  }
+  if (pestanaVenta.otra || pestanaVenta.consultada === operationId || !tokenConciliacionVigenteLocal()) return;
+  var caja = document.getElementById('venta-referencia-local');
+  if (!caja || !caja.consultar) return;
+  pestanaVenta.consultada = operationId;
+  caja.consultar();
+}
+
+// Venta que nunca llegó al servidor, con la página recargada o cerrada.
+// Sucursal y hora del último envío, en una clave aparte: el formato de la referencia no cambia.
+var envioPrefijo = 'solmedix.pos.envio.v1.';
+var ESPERA_NO_REGISTRADA_MS = 10 * 60 * 1000;
+var enviosEnRed = Object.create(null);
+var noRegistrada = { operationId:'', hora:0, intento:0, consultando:false };
+function envioLeer_(operationId) {
+  try {
+    var r = JSON.parse(window.localStorage.getItem(envioPrefijo + operationId));
+    return r && (r.sucursal === 'MTY' || r.sucursal === 'SLP') && Number.isFinite(r.hora) && r.hora > 0 ? r : null;
+  } catch (e) { return null; }
+}
+function envioBorrar_(operationId) { try { window.localStorage.removeItem(envioPrefijo + operationId); } catch (e) {} }
+function envioAnotar_(operationId, sede) {
+  // Sin esta anotación la venta no se libera sola; nunca detiene una venta.
+  try { window.localStorage.setItem(envioPrefijo + operationId, JSON.stringify({ sucursal:sede, hora:Date.now() })); } catch (e) { envioBorrar_(operationId); }
+}
+// Una solicitud atorada puede salir tarde: mientras siga abierta, la hora del último envío avanza con ella.
+function envioEnRed_(data, cambio, res) {
+  if (!data || data.accion !== 'guardar_venta_transaccional' || !data.operation_id) return;
+  var id = data.operation_id, r = envioLeer_(id);
+  enviosEnRed[id] = (enviosEnRed[id] || 0) + cambio;
+  if (enviosEnRed[id] <= 0) delete enviosEnRed[id];
+  if (cambio > 0 || !r) return;
+  // Contestó (aunque sea tarde) algo que no garantiza que no escribió: esa venta ya no se libera sola.
+  if (res && res.ok === false && res.error !== 'bloqueo_ocupado' && RECHAZOS_SIN_ESCRITURA.indexOf(res.error) < 0 && RECHAZOS_SIN_ESCRITURA.indexOf(res.codigo) < 0) envioBorrar_(id);
+  else envioAnotar_(id, r.sucursal);
+}
+function refrescarEnviosEnRed_() {
+  Object.keys(enviosEnRed).forEach(function(id) {
+    var r = envioLeer_(id);
+    if (r && Date.now() - r.hora > 30000) envioAnotar_(id, r.sucursal);
+  });
+}
+function sesionDeSucursal_(sede) { return sucursal === sede && sesionPerfil === sede.toLowerCase() + '_ventas'; }
+function revisarNoRegistrada_(operationId) {
+  var caja = document.getElementById('venta-referencia-local'), candados = candadosPestana_(), envio = envioLeer_(operationId), token = tokenConciliacionVigenteLocal();
+  if (!caja || !caja.espera) return;
+  function decir(t) { if (caja.espera.textContent !== t) caja.espera.textContent = t; }
+  if (!envio || !candados || !token || pestanaVenta.revisada !== operationId || pestanaVenta.otra || ventaOperacionPendiente || caja.hallada) { decir(''); return; }
+  if (!sesionDeSucursal_(envio.sucursal)) { decir('Esta venta se hizo en ' + envio.sucursal + '. Para resolverla, entra con esa sucursal.'); return; }
+  var ahora = Date.now();
+  // El reloj de la computadora se atrasó: se cuenta el plazo completo desde ahora.
+  if (envio.hora - ahora > 5000) { envioAnotar_(operationId, envio.sucursal); return; }
+  var falta = envio.hora + ESPERA_NO_REGISTRADA_MS - ahora;
+  if (falta > 0) {
+    var s = Math.ceil(falta / 1000);
+    decir('Si el servidor sigue sin tenerla registrada, se libera sola en ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '.');
+    return;
+  }
+  var n = noRegistrada;
+  if (n.consultando || (n.operationId === operationId && n.hora === envio.hora && ahora >= n.intento && ahora - n.intento < 30000)) return;
+  n.operationId = operationId; n.hora = envio.hora; n.intento = ahora; n.consultando = true;
+  decir('Comprobando otra vez con el servidor…');
+  // Con el candado tomado, ninguna otra pestaña puede tener esta venta en proceso.
+  candados.request(candadoVenta_(operationId), { ifAvailable:true }, function(candado) {
+    if (!candado) return;
+    return new Promise(function(fin) {
+      consultarVentaConLimite_(operationId, function(err, res) {
+        try { resolverNoRegistrada_(operationId, envio, token, err, res, decir); } finally { fin(); }
+      });
+    });
+  }).catch(function() {}).then(function() { n.consultando = false; });
+}
+function resolverNoRegistrada_(operationId, envio, token, err, res, decir) {
+  var ref = leerReferenciaVentaLocal(), actual = envioLeer_(operationId), caja = document.getElementById('venta-referencia-local');
+  if (ventaReferenciaError || !ref || ref.operationId !== operationId || ventaOperacionPendiente || tokenConciliacionVigenteLocal() !== token) return;
+  if (err || !res || res.ok !== true || res.operation_id !== operationId) {
+    decir('No se pudo comprobar con el servidor. Se intenta otra vez en unos segundos.');
+    return;
+  }
+  if (res.encontrado !== false || res.estado !== 'NO_ENCONTRADA') {
+    if (caja) { caja.hallada = true; decir(''); caja.consultar(); }
+    return;
+  }
+  if (!actual || actual.hora !== envio.hora || actual.sucursal !== envio.sucursal || (ref.version === 2 && ref.sucursal !== envio.sucursal) ||
+      !sesionDeSucursal_(envio.sucursal) || Date.now() - envio.hora < ESPERA_NO_REGISTRADA_MS) return;
+  bitacoraPaso_(operationId, 'consulta', 'no_encontrada');
+  liberarReferenciaVentaLocal(ref);
+  if (leerReferenciaVentaLocal() || ventaReferenciaError) { decir('No se pudo retirar el bloqueo local.'); return; }
+  bitacoraPaso_(operationId, 'liberada', 'no_encontrada');
+  caja = document.getElementById('venta-referencia-local');
+  if (caja) caja.remove();
+  var aviso = document.getElementById('venta-recuperada');
+  if (aviso) {
+    aviso.className = 'alrt ali'; aviso.hidden = false;
+    aviso.textContent = 'Esa venta no se registró. Si ya cobraste, captúrala de nuevo sin volver a cobrar.';
+  }
+  actualizarBotonVenta_();
+}
+
+// Único lugar que decide si se puede guardar. Nunca con caja cerrada, corte pendiente, revisión de inventario,
+// venta sin confirmar, otra pestaña guardando o memoria ilegible.
+var cajaPermiteVenta = false;
+function estadoBotonVenta_() {
+  var p = ventaOperacionPendiente;
+  if (p && p.enviando) return { texto:'', activo:false };
+  if (comprobarRevisionStockLocal()) return { texto:comprobarRevisionStockLocal.porMemoria ? 'Memoria del navegador bloqueada' : 'Venta pendiente de revisión', activo:false };
+  var ref = leerReferenciaVentaLocal();
+  if (ventaReferenciaError) return { texto:leerReferenciaVentaLocal.porMemoria ? 'Memoria del navegador bloqueada' : 'Venta pendiente de revisión', activo:false };
+  if (ref && (!p || p.operationId !== ref.operationId)) {
+    return { texto:pestanaVenta.revisada === ref.operationId && pestanaVenta.otra === 'guardando' ? 'Otra pestaña está guardando una venta' :
+      pestanaVenta.convirtiendo === ref.operationId ? 'Confirmando el pedido…' : 'Venta pendiente de revisión', activo:false, ajena:ref.operationId };
+  }
+  return { texto:p ? 'Reintentar guardado' : 'Guardar y generar ticket', activo:true };
+}
+function actualizarBotonVenta_() {
+  var btn = document.getElementById('btn-guardar');
+  if (!btn) return;
+  var e = estadoBotonVenta_(), activo = e.activo && cajaPermiteVenta, caja = document.getElementById('venta-referencia-local');
+  if (btn.disabled !== !activo) btn.disabled = !activo;
+  if (e.texto && btn.textContent !== e.texto) btn.textContent = e.texto;
+  var titulo = cajaPermiteVenta ? '' : 'Resuelve el corte pendiente para vender', opacidad = cajaPermiteVenta ? '1' : '.4';
+  if (btn.title !== titulo) btn.title = titulo;
+  if (btn.style.opacity !== opacidad) btn.style.opacity = opacidad;
+  var p = ventaOperacionPendiente;
+  congelarCaptura_(!!p);
+  if (pestanaVenta.propia && pestanaVenta.propia !== pestanaVenta.convirtiendo && (!p || p.operationId !== pestanaVenta.propia)) soltarPestana_();
+  if (e.ajena) {
+    if (!caja) bloquearPorReferenciaVentaLocal();
+    caja = document.getElementById('venta-referencia-local');
+    if (caja && caja.decir && e.texto === 'Otra pestaña está guardando una venta') caja.decir('Otra pestaña está guardando una venta. Este POS se libera solo cuando termine; lo que llevas capturado se conserva.');
+    if (pestanaVenta.convirtiendo !== e.ajena) { revisarVentaAjena_(e.ajena); revisarNoRegistrada_(e.ajena); }
+  } else if (caja && !ventaReferenciaError && !leerReferenciaVentaLocal()) caja.remove();
+  memoriaMostrarAviso_();
+  refrescarEnviosEnRed_();
+}
+// Mientras una venta espera respuesta, lo capturado es exactamente lo que se envió: no se puede cambiar.
+function congelarCaptura_(si) {
+  if (congelarCaptura_.puesta === si || !document.querySelectorAll) return;
+  congelarCaptura_.puesta = si;
+  Array.prototype.forEach.call(document.querySelectorAll('.sale-panel > *'), function(n) {
+    if (n.id === 'alrt' || n.id === 'aviso-memoria' || n.classList.contains('sale-actions')) return;
+    n.inert = si;
+  });
+  var limpiarBtn = document.querySelector('.sale-panel .btn-clear');
+  if (limpiarBtn) limpiarBtn.disabled = si;
+}
+
+// Rechazos que Apps Script contesta antes de escribir nada. Cualquier otro código conserva el bloqueo.
+var RECHAZOS_SIN_ESCRITURA = ['falta_operation_id','sin_items','sucursal_invalida','contrato_venta_invalido','antimicrobiano_incompleto',
+  'total_inconsistente','caja_cerrada','stock_insuficiente','lote_no_encontrado','lote_sucursal_invalida','pedido_no_disponible',
+  'esquema_operacion_incompatible','AUTH_REQUIRED','AUTH_FORBIDDEN'];
+function ventaPorReintentar_(pendiente, mensaje) {
+  pendiente.enviando = false;
+  setSyncStatus('err', 'Venta sin confirmar');
+  alrt(mensaje, 'e');
+  actualizarBotonVenta_();
+}
+function ventaEnRevision_(pendiente, mensaje) {
+  ventaOperacionPendiente = null;
+  bloquearPorReferenciaVentaLocal();
+  setSyncStatus('err', 'Venta sin confirmar');
+  alrt(mensaje, 'e');
+  actualizarBotonVenta_();
+}
+function consultarVentaConLimite_(operationId, callback) {
+  var listo = false;
+  function fin(err, res) { if (listo) return; listo = true; clearTimeout(limite); callback(err, res); }
+  var limite = setTimeout(function() { fin(new Error('timeout_consulta')); }, ESPERA_CONSULTA_MS);
+  consultarOperacionVenta(operationId, fin);
+}
+// Libera sólo si el código garantiza que no se escribió nada Y el servidor confirma que la operación no existe.
+function confirmarRechazoVenta_(pendiente, res, codigo) {
+  var mensaje = res.mensaje || 'El servidor no aceptó la venta (' + codigo + ').';
+  if (pendiente.sinRespuestaEn && Date.now() - pendiente.sinRespuestaEn < VIDA_ENVIO_MS) {
+    ventaPorReintentar_(pendiente, mensaje + ' Un envío anterior de esta misma venta no contestó: espera unos minutos y pulsa "Reintentar guardado". No vuelvas a cobrar.');
+    return;
+  }
+  setSyncStatus('load', 'Comprobando que no se registró…');
+  consultarVentaConLimite_(pendiente.operationId, function(err, estado) {
+    if (ventaOperacionPendiente !== pendiente) return;
+    if (!err && estado && estado.ok === true && estado.operation_id === pendiente.operationId && estado.encontrado === true) {
+      if (estado.estado === 'COMPLETED' && estado.resultado) { finalizarVentaConfirmada(pendiente, estado.resultado); return; }
+      bitacoraPaso_(pendiente.operationId, 'consulta', estado.estado === 'FAILED' ? 'fallida' : 'otro');
+      ventaEnRevision_(pendiente, mensaje + ' La operación quedó anotada en el servidor: pide a Admin revisarla antes de volver a cobrar.');
+      return;
+    }
+    if (err || !estado || estado.ok !== true || estado.operation_id !== pendiente.operationId || estado.encontrado !== false || estado.estado !== 'NO_ENCONTRADA') {
+      ventaPorReintentar_(pendiente, mensaje + ' No pude comprobar si quedó registrada: pulsa "Reintentar guardado".');
+      return;
+    }
+    bitacoraPaso_(pendiente.operationId, 'liberada', 'no_encontrada');
+    ventaOperacionPendiente = null;
+    liberarReferenciaVentaLocal(pendiente);
+    setSyncStatus('err', 'Venta no registrada');
+    alrt(mensaje + ' No se registró nada y tu captura sigue aquí.', 'e');
+    if (codigo === 'stock_insuficiente' || codigo.indexOf('lote_') === 0) apiGet('lotes', function(e, d) { if (!e && d) lotes = d.lotes || []; });
+    if (codigo === 'caja_cerrada') inicializarCaja();
+    actualizarBotonVenta_();
+  });
+}
+
+// Venta confirmada al consultar (después de cerrar la página o desde otra pestaña): se libera sin recargar,
+// sin tocar la captura, y ofrece reimprimir el ticket con el folio confirmado.
+function ventaRecuperada_(operationId, folio) {
+  bitacoraPaso_(operationId, 'liberada', 'completada', folio);
+  actualizarBotonVenta_();
+  var n = document.getElementById('venta-recuperada');
+  function buscarVenta() { return ventas.find(function(v) { return Number(v.id) === Number(folio) && v.estado !== 'cancelada'; }); }
+  function recargar(luego) {
+    apiGet('ventas', function(e, d) {
+      if (!e && d && Array.isArray(d.ventas)) { ventas = d.ventas.slice().reverse(); renderHist(); }
+      if (luego) luego();
+    });
+  }
+  if (n) {
+    n.hidden = false; n.className = 'alrt als';
+    n.textContent = 'Venta confirmada con el folio #' + String(folio).padStart(4, '0') + '. Ya está registrada: no la cobres otra vez. ';
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btns'; b.textContent = 'Reimprimir ticket';
+    b.onclick = function() {
+      function imprimirla() {
+        if (!buscarVenta()) { alrt('No se pudo leer el folio ' + folio + '. Pulsa Actualizar y reimprime desde Historial.', 'e'); return; }
+        ver(folio); imprimir();
+      }
+      if (buscarVenta()) imprimirla(); else recargar(imprimirla);
+    };
+    n.appendChild(b);
+  }
+  recargar();
+  apiGet('lotes', function(e, d) { if (!e && d) lotes = d.lotes || []; });
+}
+/* ── fin A1 ── */
+
 /* JSONP — resuelve CORS con Apps Script */
 function jsonp(url, callback) {
   if (typeof sesionBloquea_ === 'function' && sesionBloquea_(url, callback)) return;
@@ -1142,14 +1526,14 @@ function jsonp(url, callback) {
   window[cbName] = function(data) {
     delete window[cbName];
     document.getElementById('sc_' + cbName) && document.getElementById('sc_' + cbName).remove();
-    callback(null, data);
+    fueraDeLaRespuesta_(function() { callback(null, data); });
   };
   var script = document.createElement('script');
   script.id = 'sc_' + cbName;
   script.onerror = function() {
     delete window[cbName];
     script.remove();
-    callback(new Error('Error de red'));
+    fueraDeLaRespuesta_(function() { callback(new Error('Error de red')); });
   };
   url = authUrl(url, 'pos');
   script.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cbName;
@@ -1928,6 +2312,17 @@ document.addEventListener(
 function apiPost(data, callback) {
   if (typeof sesionBloquea_ === 'function' && sesionBloquea_(data, callback)) return;
   if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
+  // Una sola entrega: si la pantalla falla al atender la respuesta, no se vuelve a llamar.
+  // Dejar de esperar no cancela lo que el servidor esté haciendo.
+  var entregado = false;
+  function entregar(err, res) {
+    if (entregado) return;
+    entregado = true;
+    clearTimeout(espera);
+    fueraDeLaRespuesta_(function() { callback(err, res); });
+  }
+  var espera = setTimeout(function() { entregar(new Error('timeout_escritura')); }, ESPERA_ENVIO_MS);
+  envioEnRed_(data, 1);
   // Se lee la respuesta (como en Admin): si el servidor rechaza, nunca se informa éxito.
   fetch(API_URL, {
     method: 'POST',
@@ -1939,12 +2334,15 @@ function apiPost(data, callback) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }).then(function(res) {
-    callback(null, res);
+    envioEnRed_(data, -1, res);
+    entregar(null, res);
   }).catch(function(err) {
-    callback(err);
+    envioEnRed_(data, -1);
+    entregar(err);
   });
 }
 function apiPostViaJSONP(data, callback) {
+  if (ACCIONES_POR_POST.indexOf(String((data && data.accion) || '')) >= 0) { apiPost(data, callback); return; }
   if (typeof sesionBloquea_ === 'function' && sesionBloquea_(data, callback)) return;
   if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
   data = authData(data, 'pos');
@@ -1973,7 +2371,7 @@ function apiPostViaJSONP(data, callback) {
     delete window[cbName];
     var sc = document.getElementById('sc_'+cbName);
     if (sc) sc.remove();
-    callback(null, res);
+    fueraDeLaRespuesta_(function() { callback(null, res); });
   };
   var script = document.createElement('script');
   script.id = 'sc_'+cbName;
@@ -1983,7 +2381,7 @@ function apiPostViaJSONP(data, callback) {
     clearTimeout(timeout);
     delete window[cbName];
     script.remove();
-    callback(new Error('Error de red'));
+    fueraDeLaRespuesta_(function() { callback(new Error('Error de red')); });
   };
   script.src = API_URL + '?_data=' + encodeURIComponent(JSON.stringify(data)) + '&t=' + Date.now() + '&callback=' + cbName;
   document.head.appendChild(script);
@@ -2619,7 +3017,7 @@ function completarResumenVentaRevision_(){
     var el=document.getElementById(par[0]);
     if(!el) return;
     var id=par[1](),token=tokenConciliacionVigenteLocal();
-    if(!id||!token){ el.textContent=''; return; }
+    if(!id||!token||(typeof pestanaVenta!=='undefined'&&pestanaVenta.otra&&id===pestanaVenta.revisada)){ el.textContent=''; return; }
     var s=resumenesVentaRevision[id];
     if(s && s.token===token){ if(el.textContent!==s.texto) el.textContent=s.texto; return; }
     resumenesVentaRevision[id]={token:token,texto:'Buscando los datos de la venta…'};
@@ -2651,7 +3049,11 @@ var conversionesPedidoClave = 'solmedix.pos.conversiones.v1';
 function cargarConversionesPedidoLocal(){
   try{
     var raw=window.localStorage.getItem(conversionesPedidoClave);
-    if(raw===null) return;
+    if(raw===null){
+      if(!memoriaLegible_()) throw new Error('memoria');
+      if(!guardarConversionesPedidoLocal.pendiente) conversionesPedidoError=false;
+      return;
+    }
     if(raw.length>200000) throw new Error('size');
     var data=JSON.parse(raw),seen=Object.create(null);
     if(!data || data.version!==1 || !Array.isArray(data.entries) || data.entries.length>1000) throw new Error('schema');
@@ -2660,17 +3062,19 @@ function cargarConversionesPedidoLocal(){
       seen[e.id]=true;
     });
     data.entries.forEach(function(e){if(!conversionesPedidoPendientes[e.id]) conversionesPedidoPendientes[e.id]={folio:e.folio,estado:e.estado};});
+    if(!guardarConversionesPedidoLocal.pendiente) conversionesPedidoError=false;
   }catch(e){conversionesPedidoError=true;}
 }
 function guardarConversionesPedidoLocal(){
+  guardarConversionesPedidoLocal.pendiente=false;
   cargarConversionesPedidoLocal();
-  if(conversionesPedidoError) return false;
+  if(conversionesPedidoError){guardarConversionesPedidoLocal.pendiente=true;return false;}
   try{
     var entries=Object.keys(conversionesPedidoPendientes).map(function(id){var e=conversionesPedidoPendientes[id];if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)||!Number.isSafeInteger(e.folio)||e.folio<=0) throw new Error('entry');return {id:id,folio:e.folio,estado:e.estado};});
     if(entries.length>1000) throw new Error('limit');
     window.localStorage.setItem(conversionesPedidoClave,JSON.stringify({version:1,entries:entries}));
     return true;
-  }catch(e){conversionesPedidoError=true;return false;}
+  }catch(e){conversionesPedidoError=true;guardarConversionesPedidoLocal.pendiente=true;return false;}
 }
 cargarConversionesPedidoLocal();
 
@@ -2679,19 +3083,17 @@ cargarConversionesPedidoLocal();
 // imprimiendo). Si no se confirma, quedan el aviso y el botón "Consultar venta pendiente".
 function liberarVentaDePedidoConfirmada_(operationId, pedidoId, folio) {
   var token=tokenConciliacionVigenteLocal();
-  if(!token) return;
-  consultarOperacionVenta(operationId,function(err,res){
+  function fin(){ if(pestanaVenta.convirtiendo===operationId) pestanaVenta.convirtiendo=''; actualizarBotonVenta_(); }
+  if(!token){ fin(); return; }
+  consultarVentaConLimite_(operationId,function(err,res){
+   try{
     if(err || token!==tokenConciliacionVigenteLocal() || !res || res.ok!==true || res.operation_id!==operationId || res.estado!=='COMPLETED' ||
         res.reconciliada!==true || String(res.pedido_conciliado)!==pedidoId || Number(res.folio)!==Number(folio)) return;
     var ref=leerReferenciaVentaLocal();
     if(!ref || ref.operationId!==operationId || (ventaOperacionPendiente && ventaOperacionPendiente.operationId!==operationId)) return;
     liberarReferenciaVentaLocal(ref);
-    if(ventaReferenciaError || leerReferenciaVentaLocal()) return;
-    var aviso=document.getElementById('venta-referencia-local');
-    if(aviso) aviso.remove();
-    if(comprobarRevisionStockLocal()) return;
-    var btn=document.getElementById('btn-guardar');
-    btn.disabled=false; btn.textContent='Guardar y generar ticket';
+    bitacoraPaso_(operationId,'pedido','pedido_confirmado',folio);
+   }finally{fin();}
   });
 }
 function confirmarConversionPedidoLocal(pedido, folio, operationId) {
@@ -2707,6 +3109,7 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
     return;
   }
   var terminado=false;
+  pestanaVenta.convirtiendo=operationId;
   function resultado(err,res){
     if(terminado) return;
     terminado=true;
@@ -2718,10 +3121,13 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
       liberarVentaDePedidoConfirmada_(operationId,id,folio);
       return;
     }
+    pestanaVenta.convirtiendo='';
+    bitacoraPaso_(operationId,'pedido','pedido_sin_confirmar',folio);
     estado.estado=err || !res || typeof res.ok!=='boolean' ? 'incierta' : 'rechazada';
     guardarConversionesPedidoLocal();
     renderPedidos(); renderPedidosDomicilio();
     pedAlrt('La venta '+folio+' ya está guardada. La conversión del pedido '+id+' no quedó confirmada. Revisa su estado; no vuelvas a venderlo.','e');
+    actualizarBotonVenta_();
   }
   try{apiPostViaJSONP({accion:'marcar_pedido_convertido',id:pedido.id,folio:folio,operation_id:operationId},resultado);}
   catch(err){resultado(err);}
@@ -2733,6 +3139,8 @@ function finalizarVentaConfirmada(pendiente, resVenta){
   // La venta ya está confirmada por el servidor: se retira el bloqueo local antes de cualquier
   // paso de pantalla o impresión, para que una falla o un cierre de pestaña no lo deje puesto.
   if(!pendiente.ctx.pedidoSnapshot) liberarReferenciaVentaLocal(pendiente);
+  ventaOperacionPendiente=null;
+  bitacoraPaso_(pendiente.operationId,'confirmada','completada',resVenta.folio);
 
   var ctx=pendiente.ctx;
   var folio=Number(resVenta.folio);
@@ -2766,10 +3174,6 @@ function finalizarVentaConfirmada(pendiente, resVenta){
     renderPedidos(); renderPedidosDomicilio();
   }
 
-  var btn=document.getElementById('btn-guardar');
-  btn.disabled=false; btn.textContent='Guardar y generar ticket';
-  ventaOperacionPendiente=null;
-
   imprimir();
   if(pedidoDomicilioParaEtiqueta){
     setTimeout(function(){imprimirDatosEnvio(pedidoDomicilioParaEtiqueta);},1200);
@@ -2791,6 +3195,7 @@ function finalizarVentaConfirmada(pendiente, resVenta){
   setTimeout(function(){apiGet('lotes',function(e,d){if(!e&&d)lotes=d.lotes||[];});},1500);
   if(ctx.pedidoSnapshot) bloquearPorReferenciaVentaLocal();
   else liberarReferenciaVentaLocal(pendiente);
+  actualizarBotonVenta_();
 }
 
 // Adaptador inyectado: nunca usa por sí mismo un endpoint ni modifica el aviso.
@@ -2935,21 +3340,34 @@ window.addEventListener('DOMContentLoaded',function(){comprobarRevisionStockLoca
 function comprobarRevisionStockLocal(){
   var referenciaAnterior=revisionStockLocalReferencia;
   revisionStockLocalReferencia='';
+  // Se vuelve a comprobar cada vez: una lectura fallida ya no bloquea para siempre.
+  var antes=revisionStockLocalBloqueada;
+  revisionStockLocalBloqueada=!!persistirRevisionStockLocal.sinGuardar;
+  comprobarRevisionStockLocal.porMemoria=false;
   try{
     var raw=localStorage.getItem(revisionStockLocalClave);
+    if(raw===null && !memoriaLegible_())throw Error('memoria');
     if(raw!==null){
       revisionStockLocalBloqueada=true;
       var record=JSON.parse(raw);
       if(!record||record.version!==1||Object.keys(record).sort().join(',')!=='operationId,version'||typeof record.operationId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(record.operationId))throw Error('INVALID_RECORD');
       revisionStockLocalReferencia=record.operationId;
     }
-  }catch(e){revisionStockLocalBloqueada=true;}
+  }catch(e){revisionStockLocalBloqueada=true;comprobarRevisionStockLocal.porMemoria=!memoriaLegible_();}
   if(referenciaAnterior!==revisionStockLocalReferencia)invalidarConciliacionLocal();
   if(revisionStockLocalBloqueada){
     var btn=document.getElementById('btn-guardar');
-    if(btn){btn.disabled=true;btn.textContent='Venta pendiente de revisión';}
+    if(btn && !(ventaOperacionPendiente && ventaOperacionPendiente.enviando)){btn.disabled=true;btn.textContent=comprobarRevisionStockLocal.porMemoria?'Memoria del navegador bloqueada':'Venta pendiente de revisión';}
+    if(comprobarRevisionStockLocal.porMemoria){setSyncStatus('err','Memoria del navegador bloqueada');memoriaMostrarAviso_();return true;}
     setSyncStatus('err','Revisión pendiente'+(revisionStockLocalReferencia?' · '+revisionStockLocalReferencia:': no se pudo verificar el aviso local'));
     montarConsultaRevisionStockLocal();
+  }else if(antes){
+    var retenida=document.getElementById('revision-stock-local');
+    if(retenida)retenida.remove();
+    setSyncStatus('ok','Conectado');
+    // La venta que pidió la revisión sigue anotada: se consulta desde su propio aviso.
+    if(ventaOperacionPendiente&&ventaOperacionPendiente.requiereRevisionStock)ventaOperacionPendiente=null;
+    actualizarBotonVenta_();
   }
   return revisionStockLocalBloqueada;
 }
@@ -2965,7 +3383,7 @@ function montarConsultaRevisionStockLocal(){
   button.onclick=function(){
     var raw=null;try{raw=localStorage.getItem(revisionStockLocalClave);}catch(e){}
     var ref=revisionStockLocalReferencia,token=tokenConciliacionVigenteLocal();
-    if(raw===null){window.location.reload();return;}
+    if(raw===null){comprobarRevisionStockLocal();return;}
     if(!ref){text.textContent='El aviso local de revisión está dañado y no se puede consultar. Pide a Admin revisar la venta e inventario. El bloqueo se conserva.';return;}
     if(!token){text.textContent='Tu sesión venció o no has iniciado sesión. Inicia sesión y vuelve a consultar. El bloqueo se conserva.';return;}
     button.disabled=true;text.textContent='Consultando la revisión; el bloqueo se conserva.';
@@ -2993,7 +3411,7 @@ function montarConsultaRevisionStockLocal(){
         localStorage.removeItem(revisionStockLocalClave);
         if(localStorage.getItem(revisionStockLocalClave)!==null)throw Error('verify');
       }catch(e){text.textContent='No se pudo retirar el aviso local. El bloqueo se conserva.';return;}
-      window.location.reload();
+      comprobarRevisionStockLocal();
     });
   };
   var resumen=document.createElement('p');resumen.id='resumen-revision-stock';resumen.style.fontWeight='600';
@@ -3011,7 +3429,8 @@ function persistirRevisionStockLocal(pendiente){
       localStorage.setItem(revisionStockLocalClave,raw);
       if(localStorage.getItem(revisionStockLocalClave)!==raw)throw Error('NOT_SAVED');
     }
-  }catch(e){alrt('No se pudo guardar el aviso de revisión. Mantén esta pantalla abierta y conserva la referencia de la venta.','e');}
+    persistirRevisionStockLocal.sinGuardar=false;
+  }catch(e){persistirRevisionStockLocal.sinGuardar=true;alrt('No se pudo guardar el aviso de revisión. Mantén esta pantalla abierta y conserva la referencia de la venta.','e');}
   comprobarRevisionStockLocal();
 }
 
@@ -3024,20 +3443,21 @@ function mostrarRevisionStockPendiente(pendiente){
 function retenerVentaParaRevisionStock(pendiente){
   if(!pendiente||ventaOperacionPendiente!==pendiente)return;
   pendiente.requiereRevisionStock=true;
+  pendiente.enviando=false;
   persistirRevisionStockLocal(pendiente);
   mostrarRevisionStockPendiente(pendiente);
   alrt('Esta venta requiere revisión de inventario. Conserva esta pantalla y no vuelvas a cobrar ni registres la venta de nuevo. Referencia: '+String(pendiente.operationId),'e');
 }
 
 function manejarFalloVenta(pendiente, res){
-  if(res && res.error==='caja_cerrada' && res.operation_id===pendiente.operationId){
-    ventaOperacionPendiente=null;
-    liberarReferenciaVentaLocal(pendiente);
-    setSyncStatus('err','Venta no registrada');
-    alrt(res.mensaje,'e');
-    inicializarCaja();
+  if(res && res.error==='bloqueo_ocupado'){
+    bitacoraPaso_(pendiente.operationId,'respuesta','servidor_ocupado');
+    ventaPorReintentar_(pendiente,'El servidor está ocupado con otra operación. Espera unos segundos y pulsa "Reintentar guardado": se envía la misma venta, sin duplicarla.');
     return;
   }
+  var codigo=res && (RECHAZOS_SIN_ESCRITURA.indexOf(res.error)>=0?res.error:RECHAZOS_SIN_ESCRITURA.indexOf(res.codigo)>=0?res.codigo:'');
+  bitacoraPaso_(pendiente.operationId,'respuesta',codigo||(res && res.error==='operacion_fallida_previa'?'fallida':'otro'));
+  if(codigo){ confirmarRechazoVenta_(pendiente,res,codigo); return; }
   if(res && res.error==='pedido_con_operacion'){
     var referencia=leerReferenciaVentaLocal();
     if(!ventaReferenciaError && referencia && referencia.operationId===pendiente.operationId &&
@@ -3051,27 +3471,18 @@ function manejarFalloVenta(pendiente, res){
   }
   if(pendiente&&pendiente.requiereRevisionStock){mostrarRevisionStockPendiente(pendiente);return;}
   if(res&&res.error==='recuperacion_stock_requiere_revision'){retenerVentaParaRevisionStock(pendiente);return;}
-  var btn=document.getElementById('btn-guardar');
-  btn.disabled=false; btn.textContent='Guardar y generar ticket';
-  if(res && res.error==='stock_insuficiente'){
-    alrt(res.mensaje||'Stock insuficiente en servidor.','e');
-    apiGet('lotes',function(e,d){if(!e&&d)lotes=d.lotes||[];});
-  }else{
-    alrt((res&&res.mensaje)||'La venta no pudo guardarse. Revisa los datos e intenta nuevamente.','e');
-  }
-  setSyncStatus('err','Venta no guardada');
-  // Fallo explícito del servidor: esta operación terminó y una corrección del
-  // carrito debe iniciar con un operation_id nuevo.
-  ventaOperacionPendiente=null;
+  // Cualquier otro código no garantiza que no se haya escrito nada: se conserva el bloqueo.
+  ventaEnRevision_(pendiente,((res&&res.mensaje)||'La venta no pudo confirmarse.')+' No se puede asegurar que no quedó nada registrado: no vuelvas a cobrar y pide a Admin revisarla.');
 }
 
 function verificarVentaPendiente(pendiente, intento){
-  if(comprobarRevisionStockLocal())return;
+  if(comprobarRevisionStockLocal()&&!comprobarRevisionStockLocal.porMemoria){pendiente.enviando=false;return;}
   if(pendiente&&pendiente.requiereRevisionStock){mostrarRevisionStockPendiente(pendiente);return;}
-  consultarOperacionVenta(pendiente.operationId,function(err,estado){
+  consultarVentaConLimite_(pendiente.operationId,function(err,estado){
     if(!ventaOperacionPendiente || ventaOperacionPendiente.operationId!==pendiente.operationId) return;
-    if(comprobarRevisionStockLocal())return;
+    if(comprobarRevisionStockLocal()&&!comprobarRevisionStockLocal.porMemoria){pendiente.enviando=false;return;}
     if(pendiente.requiereRevisionStock){mostrarRevisionStockPendiente(pendiente);return;}
+    bitacoraPaso_(pendiente.operationId,'consulta',err?bitacoraError_(err):!estado||estado.ok!==true?'otro':estado.encontrado===false?'no_encontrada':estado.estado==='COMPLETED'?'completada':estado.estado==='FAILED'?'fallida':'otro');
     if(!err && estado && estado.ok===true && estado.estado==='PEDIDO_CON_OPERACION' && estado.operation_id===pendiente.operationId){
       manejarFalloVenta(pendiente,{error:'pedido_con_operacion',operacion_existente:estado.operacion_existente});return;
     }
@@ -3081,33 +3492,42 @@ function verificarVentaPendiente(pendiente, intento){
     if(!err && estado && estado.encontrado && estado.estado==='FAILED'){
       manejarFalloVenta(pendiente,{error:'operacion_fallida_previa',mensaje:estado.error_detalle||'La operación falló en el servidor.'}); return;
     }
-    if(intento<5){
+    if(intento<5 && !(err && err.sesionVencida)){
       setTimeout(function(){verificarVentaPendiente(pendiente,intento+1);},2000);
       return;
     }
-    if(pendiente.payload.pedido_id){
-      ventaOperacionPendiente=null;
-      bloquearPorReferenciaVentaLocal();
-      setSyncStatus('err',avisoRevisionVentaLocal);
-      return;
-    }
-    var btn=document.getElementById('btn-guardar');
-    btn.disabled=false; btn.textContent='Reintentar guardado';
     setSyncStatus('err','Estado de venta sin confirmar');
-    alrt('No pude confirmar todavía si la venta terminó. NO se creó un operation_id nuevo: pulsa “Reintentar guardado” para consultar/reintentar la MISMA operación sin duplicarla.','i');
+    pendiente.enviando=false;
+    alrt('No pude confirmar todavía si la venta terminó. No vuelvas a cobrar: pulsa “Reintentar guardado” para enviar la MISMA venta sin duplicarla.','i');
+    actualizarBotonVenta_();
   });
 }
 
 function enviarVentaPendiente(pendiente){
-  if(!persistirReferenciaVentaLocal(pendiente))return;
-  if(comprobarRevisionStockLocal())return;
+  retenerPestana_(pendiente.operationId);
+  if(!persistirReferenciaVentaLocal(pendiente)){
+    // Nunca se envió: no queda nada que revisar en el servidor y la captura se conserva.
+    if(!pendiente.enviada){
+      ventaOperacionPendiente=null;
+      operacionesResueltas[pendiente.operationId]=true;
+      alrt('No se envió la venta. '+(memoriaLegible_()?'Hay una venta pendiente de revisión.':MEMORIA_TEXTO),'e');
+    }
+    actualizarBotonVenta_();
+    return;
+  }
+  if(comprobarRevisionStockLocal()){actualizarBotonVenta_();return;}
   if(pendiente&&pendiente.requiereRevisionStock){mostrarRevisionStockPendiente(pendiente);return;}
   var btn=document.getElementById('btn-guardar');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
   setSyncStatus('load','Guardando venta...');
+  var recuperada=document.getElementById('venta-recuperada');if(recuperada)recuperada.hidden=true;
+  bitacoraPaso_(pendiente.operationId,pendiente.enviada?'reintento':'enviada');
+  pendiente.enviada=pendiente.enviando=true;
+  envioAnotar_(pendiente.operationId,pendiente.payload.sucursal);
+  actualizarBotonVenta_();
   apiPostViaJSONP(pendiente.payload,function(err,resVenta){
     if(!ventaOperacionPendiente || ventaOperacionPendiente.operationId!==pendiente.operationId) return;
-    if(comprobarRevisionStockLocal())return;
+    if(comprobarRevisionStockLocal()&&!comprobarRevisionStockLocal.porMemoria){pendiente.enviando=false;return;}
     if(pendiente.requiereRevisionStock){mostrarRevisionStockPendiente(pendiente);return;}
     if(!err && resVenta && resVenta.ok){
       finalizarVentaConfirmada(pendiente,resVenta); return;
@@ -3118,7 +3538,8 @@ function enviarVentaPendiente(pendiente){
     // Timeout/error de red: no asumimos éxito ni fracaso. Consultamos el journal
     // del servidor usando exactamente el mismo operation_id.
     setSyncStatus('load','Confirmando estado de la venta...');
-    pendiente.soloConsulta=!!pendiente.payload.pedido_id;
+    bitacoraPaso_(pendiente.operationId,'respuesta',err?bitacoraError_(err):'otro');
+    if(!(err && err.sesionVencida))pendiente.sinRespuestaEn=Date.now();
     verificarVentaPendiente(pendiente,0);
   });
 }
@@ -3156,7 +3577,10 @@ var avisoRevisionVentaLocal='Estado no resuelto. Verifica el pedido en Pedidos y
 function leerReferenciaVentaLocal(){
   try{
     var raw=window.localStorage.getItem(ventaReferenciaClave);
-    if(raw===null)return null;
+    if(raw===null){
+      if(!memoriaLegible_())throw Error('memoria');
+      ventaReferenciaError=false;return null;
+    }
     if(raw.length>300)throw Error('size');
     var r=JSON.parse(raw);
     if(!r||typeof r.operationId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(r.operationId))throw Error('schema');
@@ -3164,15 +3588,21 @@ function leerReferenciaVentaLocal(){
     if(!(r.version===1 && keys==='operationId,version') &&
        !(r.version===2 && keys==='operationId,pedido,sucursal,version' && typeof r.pedido==='string' &&
          /^[A-Za-z0-9_-]{1,80}$/.test(r.pedido) && ['MTY','SLP'].indexOf(r.sucursal)>=0))throw Error('schema');
-    if(window.localStorage.getItem(cierreManualPrefijo+r.operationId)===JSON.stringify(r))return null;
+    if(window.localStorage.getItem(cierreManualPrefijo+r.operationId)===JSON.stringify(r)){ventaReferenciaError=false;return null;}
+    ventaReferenciaError=false;
+    if(operacionesResueltas[r.operationId]){
+      try{marcarCierreReferenciaLocal(r);}catch(e){}
+      return null;
+    }
     return r;
-  }catch(e){ventaReferenciaError=true;return null;}
+  }catch(e){ventaReferenciaError=true;leerReferenciaVentaLocal.porMemoria=!memoriaLegible_();return null;}
 }
 function bloquearPorReferenciaVentaLocal(){
   var r=leerReferenciaVentaLocal();
   var blocked=ventaReferenciaError||!!(r&&(!ventaOperacionPendiente||ventaOperacionPendiente.operationId!==r.operationId));
   if(blocked){
-    var btn=document.getElementById('btn-guardar');if(btn){btn.disabled=true;btn.textContent='Venta pendiente de revisión';}
+    var btn=document.getElementById('btn-guardar');if(btn){btn.disabled=true;btn.textContent=ventaReferenciaError&&leerReferenciaVentaLocal.porMemoria?'Memoria del navegador bloqueada':'Venta pendiente de revisión';}
+    if(ventaReferenciaError&&leerReferenciaVentaLocal.porMemoria){memoriaMostrarAviso_();return blocked;}
     montarReferenciaVentaLocal();
   }
   return blocked;
@@ -3197,12 +3627,14 @@ function marcarCierreReferenciaLocal(ref){
   var cierre=JSON.stringify(ref),clave=cierreManualPrefijo+ref.operationId;
   window.localStorage.setItem(clave,cierre);
   if(window.localStorage.getItem(clave)!==cierre)throw Error('verify');
+  envioBorrar_(ref.operationId);
 }
 function liberarReferenciaVentaLocal(p){
   // No perder la última evidencia si falló la persistencia del vínculo.
   if(typeof conversionesPedidoError!=='undefined'&&conversionesPedidoError){
     ventaReferenciaError=true;bloquearPorReferenciaVentaLocal();return;
   }
+  if(p&&p.operationId)operacionesResueltas[p.operationId]=true;
   var r=leerReferenciaVentaLocal();
   if(ventaReferenciaError)return;
   if(r&&p&&r.operationId===p.operationId && (!p.version || JSON.stringify(r)===JSON.stringify(p))){
@@ -3222,6 +3654,10 @@ function montarReferenciaVentaLocal(){
     operacionEnEspera=id;
     text.textContent='La conversión está ocupada. Consulta de nuevo en unos segundos.';
   }
+  box.decir=function(m){if(!button.disabled&&text.textContent!==m)text.textContent=m;};
+  box.consultar=function(){button.onclick();};
+  box.espera=document.createElement('p');
+  function liberada(operationId,folio){box.remove();ventaRecuperada_(operationId,folio);}
   var lookup=document.createElement('label'),orderInput=document.createElement('input'),search=document.createElement('button');
   lookup.textContent='Número de pedido ';lookup.appendChild(orderInput);lookup.hidden=true;
   search.type='button';search.textContent='Buscar folio';search.hidden=true;
@@ -3257,10 +3693,11 @@ function montarReferenciaVentaLocal(){
         // otra pestaña puede cambiarla entre la última lectura y esta escritura.
         if(conversionesPedidoError){text.textContent='La conversión local requiere revisión.';return;}
         try{
+          operacionesResueltas[ref.operationId]=true;
           marcarCierreReferenciaLocal(ref);
         }catch(e){text.textContent='No se pudo guardar el cierre local.';return;}
         if(leerReferenciaVentaLocal() || ventaReferenciaError){text.textContent='No se pudo retirar el bloqueo local.';return;}
-        window.location.reload();return;
+        liberada(ref.operationId,res.folio);return;
       }
       verified={token:token,id:ref.operationId,folio:res.folio,pedido:pedido};
       closeReview.hidden=false;text.textContent='Pedido '+pedido+' conciliado con el folio '+res.folio+'. Puedes cerrar la revisión.';
@@ -3307,6 +3744,7 @@ function montarReferenciaVentaLocal(){
           'El servidor no pudo consultar la venta ('+((res&&(res.codigo||res.error))||'respuesta vacía')+'). El bloqueo se conserva.';
         return;
       }
+      box.hallada=res.encontrado===true;
       if(!err && res && res.ok===true && res.estado==='PEDIDO_CON_OPERACION' && res.operation_id===r.operationId && !ventaOperacionPendiente){
         var original=res.operacion_existente;
         if(typeof original!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(original) || original===r.operationId)return;
@@ -3332,14 +3770,8 @@ function montarReferenciaVentaLocal(){
           text.textContent='Venta conciliada. No se pudo retirar el bloqueo local.';
           return;
         }
-        // El arranque normal vuelve a comprobar caja, sesión e inventario.
-        if(operacionEnEspera===r.operationId){
-          text.textContent='Conversión confirmada. Folio '+res.folio+'.';
-          button.textContent='Continuar';
-          button.onclick=function(){window.location.reload();};
-          return;
-        }
-        window.location.reload();
+        // El estado del botón vuelve a comprobar caja, inventario y memoria; la captura no se toca.
+        liberada(r.operationId,res.folio);
         return;
       }
       if(!err && res && res.ok===true && res.encontrado===true && res.estado==='COMPLETED' &&
@@ -3361,19 +3793,21 @@ function montarReferenciaVentaLocal(){
     });
   };
   var resumen=document.createElement('p');resumen.id='resumen-venta-pendiente';resumen.style.fontWeight='600';
-  box.appendChild(text);box.appendChild(resumen);box.appendChild(button);box.appendChild(retry);box.appendChild(lookup);box.appendChild(search);box.appendChild(closeReview);anchor.insertAdjacentElement('afterend',box);
+  box.appendChild(text);box.appendChild(resumen);box.appendChild(box.espera);box.appendChild(button);box.appendChild(retry);box.appendChild(lookup);box.appendChild(search);box.appendChild(closeReview);anchor.insertAdjacentElement('afterend',box);
 }
 window.addEventListener('DOMContentLoaded',bloquearPorReferenciaVentaLocal);
-window.addEventListener('storage',function(e){if(e.key===ventaReferenciaClave||e.key===null||String(e.key).indexOf(cierreManualPrefijo)===0){limpiarRevisionFolios();bloquearPorReferenciaVentaLocal();}});
+window.addEventListener('DOMContentLoaded',function(){actualizarBotonVenta_();});
+window.addEventListener('storage',function(e){if(e.key===ventaReferenciaClave||e.key===null||String(e.key).indexOf(cierreManualPrefijo)===0){limpiarRevisionFolios();bloquearPorReferenciaVentaLocal();actualizarBotonVenta_();}});
 
 function guardar() {
   if(typeof sesionPermiteEnviar_==='function'&&!sesionPermiteEnviar_('guardar_venta_transaccional'))return;
   if(bloquearPorReferenciaVentaLocal())return;
   if(comprobarRevisionStockLocal())return;
+  if(!cajaPermiteVenta){alrt('La caja no está abierta o tiene un corte pendiente.','e');return;}
   // Si existe una venta cuyo resultado quedó incierto, cualquier nuevo clic
   // reutiliza exactamente el mismo operation_id y payload.
   if(ventaOperacionPendiente){
-    if(ventaOperacionPendiente.soloConsulta)return;
+    if(ventaOperacionPendiente.enviando)return;
     enviarVentaPendiente(ventaOperacionPendiente);
     return;
   }
@@ -4931,7 +5365,7 @@ function registrarAnticipoInline(id){
   if(!m || m<=0){ pedAlrt('Monto inválido.','e'); return; }
   var metodo = prompt('Método de pago (Transferencia / Efectivo / Tarjeta):','Transferencia') || '';
   apiPostViaJSONP({accion:'actualizar_anticipo_pedido', id:id, anticipo_monto:m, anticipo_metodo:metodo}, function(err,res){
-    if(err || !res || !res.ok){ pedAlrt('No se pudo registrar el anticipo.','e'); return; }
+    if(err || !res || !res.ok){ pedAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa el anticipo del pedido.' : 'No se pudo registrar el anticipo.','e'); return; }
     var p = pedidos.find(function(x){ return String(x.id)===String(id); });
     if(p){ p.anticipo_monto=m; p.anticipo_metodo=metodo; }
     renderPedidos();
@@ -4967,7 +5401,7 @@ function guardarPedido(){
     apiPostViaJSONP({accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas}, function(err,res){
       btn.disabled=false; btn.textContent='+ Registrar pedido';
       if(err || !res || !res.ok){
-        pedAlrt('Error al guardar el pedido. Intenta de nuevo.','e'); return;
+        pedAlrt(err ? (err.sesionVencida ? err.message : 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa la lista antes de volver a registrarlo.') : 'No se guardó el pedido. Revisa los datos e intenta de nuevo.','e'); return;
       }
       var nuevoPed = {id:String(res.id), nombre:nombre, telefono:tel, medicamento:med, cantidad:cant, sucursal:sucursal, estado:'pendiente', anticipo_monto:antMonto, anticipo_metodo:antMetodo, notas:notas};
       pedidos.unshift(nuevoPed);
@@ -5000,7 +5434,7 @@ function guardarPedido(){
 function cancelarPedido(id){
   if(!confirm('¿Cancelar este pedido?')) return;
   apiPostViaJSONP({accion:'cancelar_pedido',id:id}, function(err,res){
-    if(err || !res || !res.ok){ pedAlrt('No se pudo cancelar. Intenta de nuevo.','e'); return; }
+    if(err || !res || !res.ok){ pedAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa si el pedido sigue en la lista.' : 'No se pudo cancelar. Intenta de nuevo.','e'); return; }
     pedidos = pedidos.filter(function(p){ return String(p.id)!==String(id); });
     renderPedidos();
   });
@@ -5065,6 +5499,7 @@ function mostrarConsultaConversionLocal(id){
 }
 
 function convertirPedido(id){
+  if(ventaOperacionPendiente){pedAlrt('Hay una venta sin confirmar. Termínala antes de cobrar otro pedido.','e');return;}
   cargarConversionesPedidoLocal();
   if(conversionesPedidoError){pedAlrt('No se pudieron leer los avisos de conversión. Revisa las ventas guardadas antes de continuar.','e');return;}
   if(conversionesPedidoPendientes[String(id)]){
@@ -5285,7 +5720,7 @@ function registrarGuiaInline(id){
   guia = guia.trim();
   if(!guia){ pedomAlrt('El número de guía no puede quedar vacío.','e'); return; }
   apiPostViaJSONP({accion:'actualizar_guia_pedido', id:id, numero_guia:guia}, function(err,res){
-    if(err || !res || !res.ok){ pedomAlrt('No se pudo guardar el número de guía.','e'); return; }
+    if(err || !res || !res.ok){ pedomAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa el número de guía.' : 'No se pudo guardar el número de guía.','e'); return; }
     if(p){ p.numero_guia = guia; }
     renderPedidosDomicilio();
     pedomAlrt('Número de guía guardado.','s');
@@ -5319,7 +5754,7 @@ function guardarPedidoDomicilio(){
     var notas = totalEst ? ('Total estimado: $'+Number(totalEst).toLocaleString('es-MX',{minimumFractionDigits:2})) : '';
     apiPostViaJSONP({accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas,tipo:'domicilio',direccion:dir}, function(err,res){
       btn.disabled=false; btn.textContent='+ Registrar envío';
-      if(err || !res || !res.ok){ pedomAlrt('Error al guardar el envío. Intenta de nuevo.','e'); return; }
+      if(err || !res || !res.ok){ pedomAlrt(err ? (err.sesionVencida ? err.message : 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa la lista antes de volver a registrarlo.') : 'No se guardó el envío. Revisa los datos e intenta de nuevo.','e'); return; }
       var nuevoPed = {id:String(res.id), nombre:nombre, telefono:tel, medicamento:med, cantidad:cant, sucursal:sucursal, estado:'pendiente', anticipo_monto:antMonto, anticipo_metodo:antMetodo, notas:notas, tipo:'domicilio', direccion:dir};
       pedidos.unshift(nuevoPed);
       document.getElementById('pedom-nombre').value='';
@@ -5559,12 +5994,9 @@ function verificarBloqueo(hoy) {
 }
 
 function habilitarVentas(enable) {
-  var btn = document.getElementById('btn-guardar');
-  if (btn) {
-    btn.disabled = !enable;
-    btn.title = enable ? '' : 'Resuelve el corte pendiente para vender';
-    btn.style.opacity = enable ? '1' : '.4';
-  }
+  // La caja sólo dice si permite vender; el botón se decide en un solo lugar.
+  cajaPermiteVenta = !!enable;
+  actualizarBotonVenta_();
 }
 
 function mostrarBloqueCaja(pendienteCorteAyer) {
@@ -5725,10 +6157,7 @@ function guardarApertura() {
         document.getElementById('caja-bloqueo').style.display = 'none';
         document.getElementById('sistema').style.display = 'block';
         // La apertura quedó confirmada: ya se puede vender, salvo que haya una venta pendiente de revisión.
-        var btnVenta = document.getElementById('btn-guardar');
-        if (btnVenta && btnVenta.textContent !== 'Venta pendiente de revisión') {
-          btnVenta.disabled = false; btnVenta.title = ''; btnVenta.style.opacity = '1';
-        }
+        habilitarVentas(true);
         actualizarBtnCaja();
       } else {
         cajaAlrt('ap-alrt',err.message || 'Movimiento sin confirmar; conserva los datos.','e');
@@ -6086,6 +6515,7 @@ function guardarCorte() {
           total_ventas:d.totalVentas, efectivo_contado:contado,
           diferencia:diff, notas:'Cajero: '+cajero }, res);
         document.getElementById('modal-corte').classList.remove('show');
+        habilitarVentas(false);
         // Siempre cerrar sesión después del corte (pendiente o normal)
         if (!_cortePendienteFecha) {
           actualizarBtnCaja();
