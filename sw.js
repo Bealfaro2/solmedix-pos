@@ -25,6 +25,7 @@ self.addEventListener('activate', (event) => {
 // al menos muestra el "cascarón" de la app en vez de una pantalla en blanco.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
