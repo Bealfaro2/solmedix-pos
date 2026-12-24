@@ -173,6 +173,7 @@ select option { background:var(--bg-2); color:var(--text); }
 .btn:hover { background:rgba(148,163,184,.1); border-color:rgba(148,163,184,.3); }
 .btn:disabled { opacity:.45; cursor:not-allowed; }
 .btnp { background:var(--blue); color:#fff; border-color:var(--blue); box-shadow:0 2px 10px rgba(24,95,165,.35); }
+#btn-hld-registrar:disabled, #btn-gf-comp-guardar:disabled { background:#64748b; border-color:#64748b; }
 .btnp:hover { background:var(--blue-bright); border-color:var(--blue-bright); }
 .btns { padding:5px 12px; font-size:12px; }
 .btnd { border-color:rgba(239,68,68,.4); color:#fca5a5; background:rgba(239,68,68,.08); }
@@ -2634,7 +2635,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
             <div id="hld-parc-suma" style="font-size:12px;font-weight:600;margin-top:6px"></div>
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end">
-            <button class="btn" onclick="hldLimpiar()">Limpiar</button>
+            <button class="btn" id="btn-hld-limpiar" onclick="hldLimpiar()">Limpiar</button>
             <button class="btn btnp" id="btn-hld-registrar" onclick="hldRegistrarPago()">Registrar pago y conciliar</button>
           </div>
           <div id="hld-alrt" style="display:none;margin-top:10px"></div>
@@ -3297,7 +3298,7 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
     <div class="fr"><label>Concepto</label><input type="text" id="gf-cap-concepto" maxlength="120"/></div>
     <div id="gf-usado" class="alrt ali" style="display:none;font-size:12px"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
-      <button class="btn" onclick="cerrarGfCompModal()">Cancelar</button>
+      <button class="btn" id="btn-gf-comp-cancelar" onclick="cerrarGfCompModal()">Cancelar</button>
       <button class="btn btnp" id="btn-gf-comp-guardar" onclick="guardarGfComprobante()">Guardar y conciliar</button>
     </div>
     <div id="gf-comp-alrt" style="display:none;margin-top:8px"></div>
@@ -3559,7 +3560,18 @@ function sesionRenovar_() {
     sesionRenovada_();
   });
 }
-function sesionEnviarAcceso_(data, callback) { apiPostViaJSONP(data, callback); }
+function sesionEnviarAcceso_(data, callback) { enviarAcceso_(data, callback); }
+// La contraseña viaja en el cuerpo de la solicitud, nunca en la dirección.
+function enviarAcceso_(data, callback) {
+  var listo = false;
+  function fin(err, res) { if (listo) return; listo = true; clearTimeout(espera); callback(err, res); }
+  var espera = setTimeout(function() { fin(new Error('Tiempo de espera agotado')); }, 40000);
+  fetch(API_URL, { method:'POST', mode:'cors', credentials:'omit', headers:{ 'Content-Type':'text/plain' },
+    body:JSON.stringify(authData(data, 'admin')) }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(res) { fin(null, res); }, function(err) { fin(err); });
+}
 function sesionRenovada_() {
   // Panel de Sofía: retoma las consultas que se pausaron al vencer la sesión.
   var secSofia = document.getElementById('sec-sofia');
@@ -3593,7 +3605,7 @@ function login() {
   if (!pwd) { mostrarErrLogin('Ingresa la contrasena'); return; }
 
    // Validación del lado del servidor — la contraseña NO se compara en el navegador
-  apiPostViaJSONP({ accion: 'verificar_acceso', perfil: perfil, password: pwd }, function(err, res) {
+  enviarAcceso_({ accion: 'verificar_acceso', perfil: perfil, password: pwd }, function(err, res) {
     if (err || !res || !res.ok) { mostrarErrLogin('Sin conexion. Verifica tu internet.'); return; }
     if (!res.valido) {
       mostrarErrLogin('Contrasena incorrecta');
@@ -3787,7 +3799,42 @@ function clavePagoPendiente_() { return 'solmedix.pago_proveedor.'+perfilActual;
 function pagoPendiente_() {
   try { return perfilActual ? JSON.parse(sessionStorage.getItem(clavePagoPendiente_())||'null') : null; } catch(e) { return null; }
 }
+// ── Botón de registrar pago: Compras → Crédito (hld) y comprobante de Gastos (gf) ──
+// fase: '' libre · enviando · actualizando · registrado · duda. Sólo se puede registrar cuando está libre.
+var _botonPago={
+  hld:{ fase:'', btn:'btn-hld-registrar', texto:'Registrar pago y conciliar', otro:'btn-hld-limpiar', partes:'#sc-credito > .panel > *' },
+  gf:{ fase:'', btn:'btn-gf-comp-guardar', texto:'Guardar y conciliar', otro:'btn-gf-comp-cancelar', partes:'#modal-gf-comp-overlay > .modal > *' }
+};
+function fasePago_(cual, fase) { _botonPago[cual].fase=fase; pintarBotonPago_(cual); }
+function pintarBotonPago_(cual) {
+  var b=_botonPago[cual], btn=document.getElementById(b.btn), otro=document.getElementById(b.otro);
+  if (!btn || !otro) return;
+  // Un pago sin confirmar, aunque venga de otra pantalla o de antes de recargar, también lo mantiene apagado.
+  var fase=b.fase||(pagoPendiente_()?(_pagoEnviando?'otro':'duda'):''), fija=/^(enviando|actualizando|duda)$/.test(b.fase);
+  var texto={ enviando:'Registrando…', actualizando:'Actualizando lista…', registrado:'Pago registrado', otro:'Otro pago en proceso…', duda:_pagoEnviando?'Consultando…':'Pago sin confirmar' }[fase]||b.texto;
+  btn.disabled=!!fase;
+  btn.innerHTML=(/…$/.test(texto)?'<span class="spinner"></span>':'')+texto;
+  otro.disabled=cual==='gf' ? /^(enviando|actualizando)$/.test(b.fase) : fija;
+  document.querySelectorAll(b.partes).forEach(function(n){
+    if (n.contains(btn) || /-alrt$/.test(n.id)) return;
+    n.inert=fija; n.style.opacity=fija?'.55':'';
+  });
+}
+// "Pago registrado" se queda hasta que se marque otra factura o se cambie el comprobante.
+function reactivarPago_(e) {
+  var t=e.target, id=(t&&t.id)||'';
+  if (_botonPago.hld.fase==='registrado' && (/^hld-(cap-|pdf-input$)/.test(id) || ((id==='hld-chk-all' || (t.classList&&t.classList.contains('hld-chk'))) && t.checked && hldMarcadas_().length))) fasePago_('hld','');
+  if (_botonPago.gf.fase==='registrado' && /^gf-(cap-|comp-pdf-input$)/.test(id)) fasePago_('gf','');
+}
+document.addEventListener('input', reactivarPago_);
+document.addEventListener('change', reactivarPago_);
+function refrescarConLimite_(cb) {
+  var listo=false, reloj=setTimeout(function(){ fin(false); }, 60000);
+  function fin(bien) { if (listo) return; listo=true; clearTimeout(reloj); cb(bien); }
+  refrescarCompras_(fin);
+}
 function pintarPagoPendiente_() {
+  pintarBotonPago_('hld'); pintarBotonPago_('gf');
   var el=document.getElementById('pago-pendiente'), p=pagoPendiente_();
   if (!el) return;
   el.style.display=p&&!_pagoEnviando?'block':'none';
@@ -8907,6 +8954,7 @@ function onHldPdfFile(input) {
   var reader = new FileReader();
   reader.onload = function(e) {
     _parsearPdfAlbo(e.target.result, function(dato){
+      if (_botonPago.hld.fase) return;   // ya se está enviando: lo capturado no cambia
       if (!dato || !dato.monto) {
         hldPonerDato_(null); hldActualizarResumen();
         hldAlrt('No se pudo leer el PDF '+file.name+'. No se registró nada: captura a mano fecha, monto, clave y concepto.','e');
@@ -8927,6 +8975,7 @@ function onHldPdfFile(input) {
   reader.readAsDataURL(file);
 }
 function hldRegistrarPago() {
+  if (document.getElementById('btn-hld-registrar').disabled) return;   // un clic extra no cambia nada
   var seleccionadas = hldMarcadas_();
   if (!seleccionadas.length) { hldAlrt('Selecciona al menos una factura.','e'); return; }
   var dato=hldDato_(), importes={};
@@ -8937,17 +8986,18 @@ function hldRegistrarPago() {
     var u=chk.dataset.uuid, f=(_hldFacturasDisp||[]).filter(function(x){ return (x.uuid||x.folio)===u; })[0]||{};
     return { uuid_factura:u, folio_factura:f.folio||'', proveedor:f.proveedor||'', monto:Number(importes[u])||0 };
   }));
-  var btn=document.getElementById('btn-hld-registrar');
-  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Registrando...';
+  fasePago_('hld','enviando');
   enviarPago_(pago, function(estado,msg,res){
-    btn.disabled=false; btn.textContent='Registrar pago y conciliar';
     if (estado!=='ok') {
+      fasePago_('hld', estado==='duda'?'duda':'');
       hldAlrt(estado==='duda' ? 'Sin confirmar: '+msg+' El pago pudo haberse guardado. Presiona "Consultar resultado"; no se duplica.' : msg, estado==='cancelado'?'i':'e');
       return;
     }
     var resumen=textoPagoOk_(res);
+    fasePago_('hld','actualizando');
     hldLimpiar(); hldAlrt(resumen,'s');
-    refrescarCompras_(function(bien){
+    refrescarConLimite_(function(bien){
+      fasePago_('hld','registrado');
       hldAlrt(resumen+(bien?'':' La lista no se pudo actualizar: presiona Actualizar antes de registrar otro pago.'),'s');
     });
   });
@@ -8957,7 +9007,7 @@ function hldLimpiar() {
   ['monto','fecha','clave','concepto','nota'].forEach(function(k){ var el=document.getElementById('hld-cap-'+k); el.value=''; el.readOnly=false; });
   document.querySelectorAll('.hld-chk').forEach(function(c){ c.checked=false; });
   document.getElementById('hld-chk-all').checked=false;
-  document.getElementById('hld-alrt').style.display='none';
+  if (_botonPago.hld.fase!=='registrado') document.getElementById('hld-alrt').style.display='none';
   hldActualizarResumen();
 }
 function hldAlrt(msg, tipo) {
@@ -8972,6 +9022,8 @@ function hldAlrt(msg, tipo) {
 ══════════════════════════════════════════════ */
 var _gfCompUuid='', _gfCompTotal=0, _gfCompDato=null;
 function abrirGfComprobante(uuid, proveedor, total) {
+  if (/^(enviando|actualizando)$/.test(_botonPago.gf.fase)) return;
+  if (_botonPago.gf.fase!=='registrado' || _gfCompUuid!==uuid) fasePago_('gf','');
   _gfCompUuid=uuid; _gfCompTotal=total; _gfCompDato=null;
   document.getElementById('gf-comp-info').innerHTML =
     '<strong>'+proveedor+'</strong> · Total: <strong>$'+total.toLocaleString('es-MX',{minimumFractionDigits:2})+'</strong>'
@@ -8985,6 +9037,7 @@ function abrirGfComprobante(uuid, proveedor, total) {
   document.getElementById('modal-gf-comp-overlay').classList.add('show');
 }
 function cerrarGfCompModal() {
+  if (/^(enviando|actualizando)$/.test(_botonPago.gf.fase)) return;   // se cierra solo al terminar
   document.getElementById('modal-gf-comp-overlay').classList.remove('show');
 }
 function onGfCompPdfFile(input) {
@@ -8994,6 +9047,7 @@ function onGfCompPdfFile(input) {
   reader.onload = function(e) {
     var dataUrl = e.target.result;
     _parsearPdfAlbo(dataUrl, function(dato){
+      if (_botonPago.gf.fase) return;
       if (!dato || !dato.monto) { gfPonerDato_(null); gfAlrt_('No se pudo leer el PDF. Captura a mano fecha, monto, clave y concepto.','e'); return; }
       _gfCompDato = dato;
       _gfCompDato._dataUrl = dataUrl;
@@ -9025,14 +9079,25 @@ function gfSugerirImporte_() {
   el.value=_gfSugerido=sugerido;
 }
 function guardarGfComprobante() {
+  if (document.getElementById('btn-gf-comp-guardar').disabled) return;
   var v=function(k){ return String(document.getElementById('gf-cap-'+k).value||'').trim(); }, uuid=_gfCompUuid;
   var pago=armarPago_({ monto:v('monto'), fecha:v('fecha'), clave:v('clave'), concepto:v('concepto'), beneficiario:(_gfCompDato&&_gfCompDato.beneficiario)||'' },
     [{ uuid_factura:uuid, folio_factura:'', proveedor:'', monto:Number(v('importe'))||0 }]);
-  var btn=document.getElementById('btn-gf-comp-guardar');
-  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Guardando...';
+  fasePago_('gf','enviando');
   enviarPago_(pago, function(estado,msg,res){
-    btn.disabled=false; btn.textContent='Guardar y conciliar';
-    if (estado==='ok') { gfAlrt_(textoPagoOk_(res),'s'); refrescarCompras_(); setTimeout(function(){ if (_gfCompUuid===uuid) cerrarGfCompModal(); },1800); return; }
+    // Pago dudoso que se consultó después de abrir otra factura: no toca lo que hay en esa ventana.
+    if (_gfCompUuid!==uuid) { if (estado==='ok') refrescarCompras_(); return; }
+    if (estado==='ok') {
+      var resumen=textoPagoOk_(res);
+      fasePago_('gf','actualizando'); gfAlrt_(resumen,'s');
+      refrescarConLimite_(function(bien){
+        fasePago_('gf','registrado');
+        if (!bien) gfAlrt_(resumen+' La lista no se pudo actualizar: presiona Actualizar antes de registrar otro pago.','s');
+        else setTimeout(function(){ if (_gfCompUuid===uuid && _botonPago.gf.fase==='registrado') cerrarGfCompModal(); },1800);
+      });
+      return;
+    }
+    fasePago_('gf', estado==='duda'?'duda':'');
     gfAlrt_(estado==='duda'?'Sin confirmar: '+msg+' El pago pudo haberse guardado. Presiona "Consultar resultado"; no se duplica.':msg, estado==='cancelado'?'i':'e');
   });
 }

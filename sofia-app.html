@@ -680,7 +680,18 @@ function sesionRenovar_() {
     sesionRenovada_();
   });
 }
-function sesionEnviarAcceso_(data, callback) { apiPost(data, callback); }
+function sesionEnviarAcceso_(data, callback) { enviarAcceso_(data, callback); }
+// La contraseña viaja en el cuerpo de la solicitud, nunca en la dirección.
+function enviarAcceso_(data, callback) {
+  var listo = false;
+  function fin(err, res) { if (listo) return; listo = true; clearTimeout(espera); callback(err, res); }
+  var espera = setTimeout(function() { fin(new Error('Tiempo de espera agotado')); }, 40000);
+  fetch(API_URL, { method:'POST', mode:'cors', credentials:'omit', headers:{ 'Content-Type':'text/plain' },
+    body:JSON.stringify(authData(data, 'sofia_pwa')) }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(res) { fin(null, res); }, function(err) { fin(err); });
+}
 function sesionRenovada_() {
   // Retoma las consultas que se pausaron al vencer la sesión.
   if (!perfilActual) return;
@@ -750,7 +761,7 @@ function login() {
   var pwd = document.getElementById('login-pwd').value;
   if (!perfil) { mostrarErrLogin('Selecciona tu perfil'); return; }
   if (!pwd) { mostrarErrLogin('Ingresa la contraseña'); return; }
-  apiPost({ accion:'verificar_acceso', perfil:perfil, password:pwd }, function(err, res) {
+  enviarAcceso_({ accion:'verificar_acceso', perfil:perfil, password:pwd }, function(err, res) {
     if (err || !res || !res.ok) { mostrarErrLogin('Sin conexión. Verifica tu internet.'); return; }
     if (!res.valido) { mostrarErrLogin('Contraseña incorrecta'); document.getElementById('login-pwd').value=''; return; }
     authGuardarSesion(res);

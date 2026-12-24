@@ -1143,7 +1143,27 @@ document.getElementById('logo-panel').src = LOGO;
 /* ── A1 (23/12/2026): memoria, bitácora, pestañas y estado del botón de guardar ── */
 // Acciones que Apps Script ya acepta por POST. Un envío que falla por aquí nunca se repite por JSONP.
 var ACCIONES_POR_POST = ['guardar_venta_transaccional','marcar_pedido_convertido','consultar_conversion_pedido','guardar_caja',
-  'guardar_pedido','cancelar_pedido','actualizar_anticipo_pedido','actualizar_guia_pedido','guardar_cliente'];
+  'guardar_pedido','cancelar_pedido','actualizar_anticipo_pedido','actualizar_guia_pedido','guardar_cliente','verificar_acceso'];
+/* A2 (24/12/2026): entrada, consultas y fiscal por POST. Lo que antes iba en la dirección viaja en el cuerpo de la solicitud. */
+function datosDeUrl_(url) {
+  if (String(url).indexOf(API_URL + '?accion=') !== 0) return null;
+  var datos = {};
+  url.slice(API_URL.length + 1).split('&').forEach(function(par) {
+    var i = par.indexOf('=');
+    datos[decodeURIComponent(par.slice(0, i))] = decodeURIComponent(par.slice(i + 1));
+  });
+  delete datos.callback;
+  return datos;
+}
+// Lo fiscal conserva su propio manejo de respuesta, espera y error; sólo cambia cómo viaja.
+function enviarGuionPorPost_(script, cbName) {
+  fetch(API_URL, { method:'POST', mode:'cors', credentials:'omit', headers:{ 'Content-Type':'text/plain' },
+    body:JSON.stringify(datosDeUrl_(script.src)) }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(res) { fueraDeLaRespuesta_(function() { if (window[cbName]) window[cbName](res); }); },
+    function() { fueraDeLaRespuesta_(function() { if (window[cbName]) script.onerror(); }); });
+}
 var ESPERA_ENVIO_MS = 60000;            // sin respuesta en 60 s: resultado incierto. El servidor puede seguir trabajando.
 var ESPERA_CONSULTA_MS = 20000;
 var VIDA_ENVIO_MS = 6 * 60 * 1000;      // Apps Script corta una ejecución a los 6 minutos.
@@ -1456,9 +1476,11 @@ function consultarVentaConLimite_(operationId, callback) {
   consultarOperacionVenta(operationId, fin);
 }
 // Libera sólo si el código garantiza que no se escribió nada Y el servidor confirma que la operación no existe.
+// Una venta que falló a medias se libera sólo si el servidor confirma que la deshizo por completo.
+var RECHAZOS_CON_REVERSION = ['error_transaccion','operacion_fallida_previa'];
 function confirmarRechazoVenta_(pendiente, res, codigo) {
-  var mensaje = res.mensaje || 'El servidor no aceptó la venta (' + codigo + ').';
-  if (pendiente.sinRespuestaEn && Date.now() - pendiente.sinRespuestaEn < VIDA_ENVIO_MS) {
+  var mensaje = res.mensaje || 'El servidor no aceptó la venta (' + codigo + ').', fallo = RECHAZOS_CON_REVERSION.indexOf(codigo) >= 0;
+  if (!fallo && pendiente.sinRespuestaEn && Date.now() - pendiente.sinRespuestaEn < VIDA_ENVIO_MS) {
     ventaPorReintentar_(pendiente, mensaje + ' Un envío anterior de esta misma venta no contestó: espera unos minutos y pulsa "Reintentar guardado". No vuelvas a cobrar.');
     return;
   }
@@ -1467,8 +1489,22 @@ function confirmarRechazoVenta_(pendiente, res, codigo) {
     if (ventaOperacionPendiente !== pendiente) return;
     if (!err && estado && estado.ok === true && estado.operation_id === pendiente.operationId && estado.encontrado === true) {
       if (estado.estado === 'COMPLETED' && estado.resultado) { finalizarVentaConfirmada(pendiente, estado.resultado); return; }
+      if (estado.estado === 'FAILED' && estado.reversion_completa === true) {
+        bitacoraPaso_(pendiente.operationId, 'liberada', 'fallida');
+        ventaOperacionPendiente = null;
+        liberarReferenciaVentaLocal(pendiente);
+        setSyncStatus('err', 'Venta no registrada');
+        alrt(mensaje + ' El servidor confirmó que no quedó nada registrado y tu captura sigue aquí. Si ya cobraste, guárdala de nuevo sin volver a cobrar.', 'e');
+        apiGet('lotes', function(e, d) { if (!e && d) lotes = d.lotes || []; });
+        actualizarBotonVenta_();
+        return;
+      }
       bitacoraPaso_(pendiente.operationId, 'consulta', estado.estado === 'FAILED' ? 'fallida' : 'otro');
       ventaEnRevision_(pendiente, mensaje + ' La operación quedó anotada en el servidor: pide a Admin revisarla antes de volver a cobrar.');
+      return;
+    }
+    if (fallo) {
+      ventaEnRevision_(pendiente, mensaje + ' No se puede asegurar que no quedó nada registrado: no vuelvas a cobrar. Pulsa "Consultar venta pendiente" en un momento.');
       return;
     }
     if (err || !estado || estado.ok !== true || estado.operation_id !== pendiente.operationId || estado.encontrado !== false || estado.estado !== 'NO_ENCONTRADA') {
@@ -1520,6 +1556,8 @@ function ventaRecuperada_(operationId, folio) {
 
 /* JSONP — resuelve CORS con Apps Script */
 function jsonp(url, callback) {
+  var datos = datosDeUrl_(url);
+  if (datos) { apiPost(datos, callback); return; }
   if (typeof sesionBloquea_ === 'function' && sesionBloquea_(url, callback)) return;
   if (typeof sesionRevisarRespuesta_ === 'function') callback = sesionRevisarRespuesta_(callback);
   var cbName = 'cb_' + Math.random().toString(36).slice(2);
@@ -3179,18 +3217,7 @@ function finalizarVentaConfirmada(pendiente, resVenta){
     setTimeout(function(){imprimirDatosEnvio(pedidoDomicilioParaEtiqueta);},1200);
   }
 
-  // Comisión Mercado Pago: se registra solamente después de que el servidor
-  // confirmó la venta y usando el folio oficial.
-  var montoTarjetaMP=ctx.pagosSnapshot.filter(function(p){return p.metodo==='Tarjeta MP';})
-    .reduce(function(s,p){return s+p.monto;},0);
-  var comision=Math.round((montoTarjetaMP*0.0406)*100)/100;
-  if(comision>0){
-    apiPost({accion:'guardar_gasto_no_fiscal',fecha:ctx.fecha,
-      concepto:'Comisión MP folio #'+String(folio).padStart(4,'0'),monto:comision,
-      sucursal:ctx.sucursal,estado:'activa'},function(errGnf){
-        if(errGnf) console.warn('[MP] Error al registrar comisión:',errGnf);
-      });
-  }
+  // Comisión de Mercado Pago: la registra Apps Script junto con la venta (A2).
 
   setTimeout(function(){apiGet('lotes',function(e,d){if(!e&&d)lotes=d.lotes||[];});},1500);
   if(ctx.pedidoSnapshot) bloquearPorReferenciaVentaLocal();
@@ -3401,7 +3428,7 @@ function montarConsultaRevisionStockLocal(){
         return;
       }
       if(res.operation_id!==ref){text.textContent='La respuesta no corresponde a esta operación. El bloqueo se conserva.';return;}
-      var resuelta=res.encontrado===true && ((res.estado==='COMPLETED' && res.venta_registrada===true) || res.estado==='FAILED');
+      var resuelta=res.encontrado===true && ((res.estado==='COMPLETED' && res.venta_registrada===true) || (res.estado==='FAILED' && res.reversion_completa===true));
       if(!resuelta){
         text.textContent=res.encontrado===false?'El servidor no tiene registrada esta operación ('+ref+'). Pide a Admin revisar la venta e inventario. El bloqueo se conserva.':
           'La operación sigue sin resolver en el servidor (estado '+String(res.estado||'desconocido')+'). Pide a Admin revisar la venta e inventario. El bloqueo se conserva.';
@@ -3458,6 +3485,7 @@ function manejarFalloVenta(pendiente, res){
   var codigo=res && (RECHAZOS_SIN_ESCRITURA.indexOf(res.error)>=0?res.error:RECHAZOS_SIN_ESCRITURA.indexOf(res.codigo)>=0?res.codigo:'');
   bitacoraPaso_(pendiente.operationId,'respuesta',codigo||(res && res.error==='operacion_fallida_previa'?'fallida':'otro'));
   if(codigo){ confirmarRechazoVenta_(pendiente,res,codigo); return; }
+  if(res && !pendiente.requiereRevisionStock && RECHAZOS_CON_REVERSION.indexOf(res.error)>=0){ confirmarRechazoVenta_(pendiente,res,res.error); return; }
   if(res && res.error==='pedido_con_operacion'){
     var referencia=leerReferenciaVentaLocal();
     if(!ventaReferenciaError && referencia && referencia.operationId===pendiente.operationId &&
@@ -3754,6 +3782,24 @@ function montarReferenciaVentaLocal(){
           if(window.localStorage.getItem(ventaReferenciaClave)!==raw)throw Error('verify');
         }catch(e){ventaReferenciaError=true;text.textContent='No se pudo guardar la referencia original.';return;}
         button.onclick();return;
+      }
+      // Venta fallida: se libera sólo si el servidor comprobó que no quedó nada de ella.
+      if(res.encontrado===true && res.estado==='FAILED' && res.operation_id===r.operationId && !ventaOperacionPendiente){
+        if(res.reversion_completa!==true){
+          text.textContent='La venta falló en el servidor y no se puede confirmar que se haya deshecho por completo. Pide a Admin revisar la venta e inventario. No vuelvas a cobrar. El bloqueo se conserva.';
+          return;
+        }
+        liberarReferenciaVentaLocal(r);
+        if(leerReferenciaVentaLocal() || ventaReferenciaError){text.textContent='La venta no se registró. No se pudo retirar el bloqueo local.';return;}
+        bitacoraPaso_(r.operationId,'liberada','fallida');
+        box.remove();
+        var avisoFallida=document.getElementById('venta-recuperada');
+        if(avisoFallida){
+          avisoFallida.className='alrt ali';avisoFallida.hidden=false;
+          avisoFallida.textContent='Esa venta no se registró: el servidor confirmó que la deshizo por completo. Si ya cobraste, captúrala de nuevo sin volver a cobrar.';
+        }
+        actualizarBotonVenta_();
+        return;
       }
       // Venta normal (sin pedido): basta con que el servidor confirme la venta registrada con esta operación.
       var ventaNormalRegistrada=r.version===1 && !res.pedido_origen && res.venta_registrada===true;
@@ -4157,7 +4203,7 @@ function consultarEstadoFiscalUI_(url, callback) {
   script.onerror = function(){ terminar(null); };
   timer = setTimeout(function(){ terminar(null); },20000);
   script.src = url + '&callback=' + encodeURIComponent(nombre);
-  document.head.appendChild(script);
+  enviarGuionPorPost_(script, nombre);
 }
 
 function motivoBloqueoPdfFiscal_(estado) {
@@ -4398,7 +4444,7 @@ function enviarAPaxPOS(xml, cliente, ventaId, btnFac, onExito) {
                '&sucursal=' + encodeURIComponent(sucursal||'') +
                '&callback=' + cbName, 'pos');
   foliosConSolicitudFiscal.set(folio,referencia);
-  document.head.appendChild(script);
+  enviarGuionPorPost_(script, cbName);
 }
 
 function iniciarFacturacion(){
@@ -5188,7 +5234,7 @@ function enviarCancelacionFacturaDesdeHistorial_(
     'pos'
   );
 
-  document.head.appendChild(script);
+  enviarGuionPorPost_(script, cbName);
 }
 
 function renderInfoFiscal(){
