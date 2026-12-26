@@ -112,6 +112,7 @@
             onkeydown="if(event.key==='Enter')buscarTicket()"/>
           <button class="btn" onclick="buscarTicket()" id="btn-buscar">Buscar</button>
         </div>
+        <div id="aviso-navegador" style="margin-top:.6rem;font-size:.84rem;line-height:1.5;color:var(--text-2)">Para facturar, te recomendamos usar Google Chrome o Safari.</div>
       </div>
 
       <div id="alrt1" class="alrt"></div>
@@ -355,7 +356,7 @@ function buscarTicket() {
   script.onerror = function() {
     delete window[cbName];
     terminarBusqueda();
-    showAlrt('alrt1','Error de conexión. Intenta de nuevo.','e');
+    showAlrt('alrt1','No pudimos conectar. Abre esta página en Google Chrome o Safari e intenta de nuevo. Si continúa, escríbenos al 55 1660-9658.','e');
   };
 
   script.src = API_URL +
