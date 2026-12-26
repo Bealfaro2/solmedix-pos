@@ -1890,6 +1890,10 @@ input:not([type="checkbox"]):not([type="radio"]),select,textarea{
       </div>
 
       <div id="sv-gestion" style="display:none">
+        <div class="panel" id="panel-cambio-tipo" style="display:none">
+          <div class="ptitle">Pedidos pendientes: Domicilio o Mostrador</div>
+          <div id="lista-cambio-tipo" style="overflow:auto;max-height:320px"></div>
+        </div>
         <div class="panel">
         <div class="ptitle">Gestión de ventas</div>
         <div class="fr" style="margin-bottom:14px">
@@ -3679,6 +3683,7 @@ function cerrarSesion() {
   revisionHistorialBajas++; bajas=[]; renderBajas();
   perfilActual='';
   if (typeof pintarPagoPendiente_ === 'function') pintarPagoPendiente_();
+  if (typeof renderCambioTipo_ === 'function') renderCambioTipo_([]);
   authLimpiarSesion();
   if(typeof FiscalModule !== 'undefined') FiscalModule.onLogout();
   document.getElementById('sistema').style.display='none';
@@ -7118,7 +7123,116 @@ function cargarPedidosDeVentas(){
     });
     pedidosPorVenta = mapa;
     filtrarVentasAdmin();
+    if (typeof renderCambioTipo_ === 'function') renderCambioTipo_(d.pedidos);
   });
+}
+/* ── Entrega B: cambiar un pedido entre Domicilio y Mostrador (igual en el POS y en Admin) ── */
+function tipoPedido_(p) { return String(p.tipo || 'mostrador').trim().toLowerCase(); }
+function nombreTipo_(t) { return t === 'domicilio' ? 'Domicilio' : 'Mostrador'; }
+function abrirCambioTipo_(p, conMotivo, alTerminar) {
+  if (document.getElementById('cambio-tipo')) return;
+  var nuevo = tipoPedido_(p) === 'domicilio' ? 'mostrador' : 'domicilio', datos = null, fase = '';
+  function nodo(tag, estilo, texto) { var n = document.createElement(tag); if (estilo) n.setAttribute('style', estilo); if (texto) n.textContent = texto; return n; }
+  var fondo = nodo('div', 'position:fixed;inset:0;z-index:9000;background:rgba(2,6,23,.7);display:flex;align-items:center;justify-content:center;padding:16px');
+  fondo.id = 'cambio-tipo';
+  var caja = nodo('div', 'background:var(--bg-2,#1e293b);border:1px solid var(--border,#475569);border-radius:12px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow:auto');
+  caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-modal', 'true'); caja.setAttribute('aria-labelledby', 'ct-titulo');
+  var titulo = nodo('div', 'font-weight:600;font-size:16px;margin-bottom:4px', 'Cambiar pedido #' + p.id + ' a ' + nombreTipo_(nuevo)); titulo.id = 'ct-titulo';
+  caja.appendChild(titulo);
+  caja.appendChild(nodo('div', 'font-size:13px;margin-bottom:12px', (p.nombre || '') + ' · ' + (Number(p.cantidad) > 1 ? p.cantidad + ' x ' : '') + (p.medicamento || '')));
+  var campos = nodo('fieldset', 'border:0;padding:0;margin:0;min-width:0');
+  function campo(id, texto, tag, valor) {
+    var l = nodo('label', '', texto), i = document.createElement(tag);
+    l.htmlFor = i.id = id; i.setAttribute('style', 'width:100%;margin-bottom:12px'); i.value = valor || '';
+    campos.appendChild(l); campos.appendChild(i); return i;
+  }
+  function opcion(tipo, id, valor, texto) {
+    var l = nodo('label', 'display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;font-size:13px;cursor:pointer'), i = document.createElement('input');
+    i.type = tipo; i.id = id; i.value = valor; i.setAttribute('style', 'width:16px;height:16px;min-height:0!important;padding:0!important;flex:none;margin:1px 0 0');
+    if (tipo === 'radio') i.name = 'ct-envio';
+    l.appendChild(i); l.appendChild(nodo('span', '', texto)); campos.appendChild(l); return i;
+  }
+  var direccion = null, monto = null, motivo = null;
+  if (nuevo === 'domicilio') {
+    direccion = campo('ct-direccion', 'Dirección de entrega *', 'textarea', p.direccion);
+    campos.appendChild(nodo('div', 'font-size:12px;font-weight:600;margin-bottom:6px', 'Costo del envío *'));
+    opcion('radio', 'ct-pagado', 'pagado', 'Ya está pagado, o no tiene costo');
+    opcion('radio', 'ct-sin-pagar', 'sin_pagar', 'Falta cobrarlo');
+  } else {
+    campos.appendChild(nodo('div', 'font-size:12px;font-weight:600;margin-bottom:6px', '¿Ya se había cobrado el envío? *'));
+    opcion('radio', 'ct-no-cobrado', 'no_cobrado', 'No se cobró');
+    opcion('radio', 'ct-cobrado', 'cobrado', 'Sí se cobró. Queda anotado para que Administración lo devuelva o lo abone');
+    monto = campo('ct-monto', 'Importe del envío cobrado', 'input', ''); monto.type = 'number'; monto.min = '0'; monto.step = '0.01';
+  }
+  if (conMotivo) { motivo = campo('ct-motivo', 'Motivo (obligatorio si hubo una guía en las últimas 72 horas)', 'input', ''); motivo.maxLength = 300; }
+  var sinGuia = opcion('checkbox', 'ct-sin-guia', '1', 'Confirmo que no se ha pedido guía para este pedido, ni en el panel ni por WhatsApp');
+  caja.appendChild(campos);
+  var aviso = nodo('div', 'margin:10px 0'); aviso.id = 'ct-aviso'; aviso.setAttribute('role', 'status'); aviso.hidden = true; caja.appendChild(aviso);
+  var pie = nodo('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px');
+  var cerrar = nodo('button', '', 'Volver'), enviar = nodo('button', '', 'Cambiar a ' + nombreTipo_(nuevo));
+  cerrar.type = enviar.type = 'button'; cerrar.className = 'btn'; enviar.className = 'btn btnp'; cerrar.id = 'ct-cerrar'; enviar.id = 'ct-enviar';
+  pie.appendChild(cerrar); pie.appendChild(enviar); caja.appendChild(pie); fondo.appendChild(caja);
+  function decir(texto, tipo) { aviso.hidden = !texto; aviso.textContent = texto; aviso.className = 'alrt ' + ({ e:'ale', s:'als' }[tipo] || 'ali'); }
+  function ponerFase(f) {
+    fase = f;
+    campos.disabled = f !== ''; enviar.disabled = f === 'enviando'; cerrar.disabled = f === 'enviando'; enviar.style.display = f === 'listo' ? 'none' : '';
+    enviar.textContent = f === 'enviando' ? 'Cambiando…' : f === 'duda' ? 'Reintentar' : 'Cambiar a ' + nombreTipo_(nuevo);
+    cerrar.textContent = f === 'listo' || f === 'duda' ? 'Cerrar' : 'Volver';
+  }
+  cerrar.onclick = function() {
+    if (fase === 'enviando') return;
+    fondo.remove();
+    if (fase === 'duda') alTerminar(null);   // sin confirmar: se vuelve a leer la lista
+  };
+  enviar.onclick = function() {
+    if (fase === 'enviando' || fase === 'listo') return;
+    var dudaAntes = fase === 'duda';
+    if (!dudaAntes) {
+      var envio = campos.querySelector('input[name="ct-envio"]:checked');
+      if (direccion && direccion.value.trim().length < 5) { decir('Escribe la dirección de entrega.', 'e'); direccion.focus(); return; }
+      if (!envio) { decir('Indica qué pasó con el costo del envío.', 'e'); return; }
+      if (envio.value === 'cobrado' && !(Number(monto.value) > 0)) { decir('Escribe cuánto se cobró de envío.', 'e'); monto.focus(); return; }
+      if (!sinGuia.checked) { decir('Confirma que no se ha pedido guía para este pedido.', 'e'); return; }
+      datos = { accion:'cambiar_tipo_pedido', operation_id:crypto.randomUUID(), id:String(p.id), tipo:nuevo, envio:envio.value, sin_guia:true,
+        direccion:direccion ? direccion.value.trim() : '', envio_monto:envio.value === 'cobrado' ? Number(monto.value) : 0, motivo:motivo ? motivo.value.trim() : '',
+        visto:{ tipo:p.tipo, direccion:p.direccion, medicamento:p.medicamento, cantidad:p.cantidad, anticipo_monto:p.anticipo_monto, numero_guia:p.numero_guia } };
+    }
+    ponerFase('enviando'); decir('');
+    apiPost(datos, function(err, res) {
+      if (!err && res && res.ok === true) {
+        ponerFase('listo');
+        decir('El pedido #' + p.id + ' ahora es de ' + nombreTipo_(res.tipo) + '.' + (res.pago_confirmado ? ' La confirmación de pago se conserva.' : '') +
+          (Number(res.envio_pendiente) > 0 ? ' Quedó anotado un envío por devolver o abonar de $' + Number(res.envio_pendiente).toFixed(2) + '; lo resuelve Administración.' : '') +
+          ' Avisa al cliente: Sofía puede seguir mencionando la entrega anterior.', 's');
+        alTerminar(res); return;
+      }
+      if (err && err.sesionVencida) { ponerFase(dudaAntes ? 'duda' : ''); decir(err.message, 'e'); return; }
+      var seguro = !err && res && (res.estado === 'RECHAZADO_SIN_ESCRITURA' || (!dudaAntes && /^AUTH_/.test(String(res.codigo || ''))));
+      ponerFase(seguro ? '' : 'duda');
+      decir(seguro ? (res.error || 'No se cambió el pedido.') : 'Sin confirmar: ' + ((!err && res && res.codigo && res.error) || 'el servidor no contestó.') + ' Presiona Reintentar; no se aplicará dos veces.', 'e');
+    });
+  };
+  document.body.appendChild(fondo);
+  (direccion || campos.querySelector('input')).focus();
+}
+// Sólo Administrador. Ventas hace el cambio en el POS.
+function renderCambioTipo_(lista){
+  var panel=document.getElementById('panel-cambio-tipo'), cont=document.getElementById('lista-cambio-tipo');
+  panel.style.display=perfilActual==='admin'?'':'none';
+  cont.textContent='';
+  if(perfilActual!=='admin') return;
+  var pend=lista.filter(function(p){ return p.estado==='pendiente' && !String(p.numero_guia||'').trim(); });
+  if(!pend.length){ cont.textContent='Sin pedidos pendientes que se puedan cambiar.'; return; }
+  var tabla=document.createElement('table'); tabla.className='tbl';
+  pend.forEach(function(p){
+    var tr=tabla.insertRow(), b=document.createElement('button');
+    ['#'+p.id, p.nombre, p.medicamento, p.sucursal, nombreTipo_(tipoPedido_(p))].forEach(function(x){ tr.insertCell().textContent=x; });
+    b.type='button'; b.className='btn btns btno'; b.dataset.pedido=p.id;
+    b.textContent='Cambiar a '+nombreTipo_(tipoPedido_(p)==='domicilio'?'mostrador':'domicilio');
+    b.onclick=function(){ abrirCambioTipo_(p, true, cargarPedidosDeVentas); };
+    tr.insertCell().appendChild(b);
+  });
+  cont.appendChild(tabla);
 }
 function textoPedidoDeVenta(v){
   var ids = pedidosPorVenta[String(v.id)];

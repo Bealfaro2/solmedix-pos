@@ -567,6 +567,7 @@ table.it{font-size:12px;margin-top:6px}
             <div class="ac-list" id="aclist"></div>
           </div>
           <div id="info-fiscal" style="font-size:11px;margin-top:5px;min-height:16px"></div>
+          <div id="venta-pedido" class="alrt ali" role="status" hidden></div>
         </div>
         <div class="sep"></div>
         <div class="ptitle med-title">Agregar medicamento</div>
@@ -707,7 +708,7 @@ table.it{font-size:12px;margin-top:6px}
                 <option value="">Método...</option>
                 <option value="Transferencia">Transferencia</option>
                 <option value="Efectivo">Efectivo</option>
-                <option value="Tarjeta">Tarjeta</option>
+                <option value="Tarjeta MP">Tarjeta MP</option>
               </select>
             </div>
             <input type="number" id="ped-total-estimado" placeholder="Total estimado del medicamento (opcional)" style="width:100%;margin-top:8px" min="0" step="0.01"/>
@@ -743,7 +744,7 @@ table.it{font-size:12px;margin-top:6px}
                 <option value="">Método...</option>
                 <option value="Transferencia">Transferencia</option>
                 <option value="Efectivo">Efectivo</option>
-                <option value="Tarjeta">Tarjeta</option>
+                <option value="Tarjeta MP">Tarjeta MP</option>
               </select>
             </div>
             <input type="number" id="pedom-total-estimado" placeholder="Total estimado del medicamento (opcional)" style="width:100%;margin-top:8px" min="0" step="0.01"/>
@@ -1143,7 +1144,7 @@ document.getElementById('logo-panel').src = LOGO;
 /* ── A1 (23/12/2026): memoria, bitácora, pestañas y estado del botón de guardar ── */
 // Acciones que Apps Script ya acepta por POST. Un envío que falla por aquí nunca se repite por JSONP.
 var ACCIONES_POR_POST = ['guardar_venta_transaccional','marcar_pedido_convertido','consultar_conversion_pedido','guardar_caja',
-  'guardar_pedido','cancelar_pedido','actualizar_anticipo_pedido','actualizar_guia_pedido','guardar_cliente','verificar_acceso'];
+  'guardar_pedido','cancelar_pedido','actualizar_anticipo_pedido','actualizar_guia_pedido','guardar_cliente','verificar_acceso','cancelar_venta','cambiar_tipo_pedido'];
 /* A2 (24/12/2026): entrada, consultas y fiscal por POST. Lo que antes iba en la dirección viaja en el cuerpo de la solicitud. */
 function datosDeUrl_(url) {
   if (String(url).indexOf(API_URL + '?accion=') !== 0) return null;
@@ -2555,7 +2556,7 @@ function actualizarDatos() {
   apiGet('ventas',       function(e,d){ if(!e&&d) ventas=(d.ventas||[]).reverse(); check(); });
   apiGet('medicamentos', function(e,d){ if(!e&&d) medicamentos=d.medicamentos||[]; check(); });
   apiGet('lotes',        function(e,d){ if(!e&&d) lotes=d.lotes||[]; check(); });
-  apiGet('pedidos',      function(e,d){ if(!e&&d) pedidos=d.pedidos||[]; pedidos.cargaFallida=!(!e&&d&&Array.isArray(d.pedidos)); check(); });
+  apiGet('pedidos',      function(e,d){ if(!e&&d) pedidos=d.pedidos||[]; pedidos.cargaFallida=!(!e&&d&&Array.isArray(d.pedidos)); if(!pedidos.cargaFallida) listaPedidosActualizada_(); check(); });
 }
 
 function onBarcodeInput() {
@@ -2954,7 +2955,15 @@ function confirmarModalAntimicrobiano() {
   agregarItemFinal(itemPendiente);
 }
 
+// Pedido al que quedará ligada la venta en curso. Se quita con Limpiar o al guardar la venta.
+function pintarPedidoLigado_(){
+  var el=document.getElementById('venta-pedido'), p=window._pedidoEnConversion;
+  if(!el) return;
+  el.hidden=!p;
+  el.textContent=p ? 'Venta ligada al pedido #'+p.id+' · Cliente: '+(p.nombre||'sin nombre')+'. Si es otra venta, presiona Limpiar.' : '';
+}
 function renderItems() {
+  if(typeof pintarPedidoLigado_==='function') pintarPedidoLigado_();
   var t=document.getElementById('itab'),e=document.getElementById('eitem'),tr=document.getElementById('trow');
   if (!items.length){t.style.display='none';e.style.display='block';tr.style.display='none';renderPagos();actualizarResumenVenta();return;}
   t.style.display='table';e.style.display='none';tr.style.display='flex';
@@ -2981,12 +2990,17 @@ function pedirCancelar(id) {
   var btn = event.target;
   btn.disabled = true;
   btn.textContent = '...';
-  apiPost({accion:'cancelar_venta', id:id}, function(err) {
+  apiPost({accion:'cancelar_venta', id:id}, function(err, res) {
     btn.disabled=false; btn.textContent='Cancelar';
     if(err){
       // El fetch puede fallar por el 302 de Apps Script aunque la cancelación
       // sí se procese. No marcar localmente sin confirmar: recargar y verificar.
-      alrt('No se pudo confirmar la cancelación. Recarga la página para verificar el estado real.','e');
+      alrt(err.sesionVencida ? err.message : 'No se pudo confirmar la cancelación. Recarga la página para verificar el estado real.','e');
+      return;
+    }
+    // Si el servidor la rechaza, se dice por qué. "Ya cancelada" es una solicitud repetida: la venta sí quedó cancelada.
+    if(!res || (res.ok!==true && res.error!=='Ya cancelada')){
+      alrt('La venta no se canceló. '+((res && (res.mensaje || res.error)) || 'Inténtalo de nuevo.'),'e');
       return;
     }
     for(var i=0;i<ventas.length;i++){
@@ -3143,7 +3157,7 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
   if(window._pedidoEnConversion && String(window._pedidoEnConversion.id)===id) window._pedidoEnConversion=null;
   if(!guardarConversionesPedidoLocal()){
     estado.estado='incierta';
-    pedAlrt('La venta ya está guardada. No se pudo conservar el aviso de conversión. Anota pedido '+id+' y folio '+folio+'; no repitas la venta.','e');
+    pedAlrt('La venta ya está guardada. No se pudo conservar el aviso de conversión. Anota pedido '+id+' y folio '+folio+'; no repitas la venta.','e','conversion'+id);
     return;
   }
   var terminado=false;
@@ -3153,6 +3167,7 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
     terminado=true;
     if(!err && res && res.ok===true){
       estado.estado='confirmada';
+      quitarAvisosPedidos_('ped', function(k){ return k==='conversion'+id; });
       guardarConversionesPedidoLocal();
       pedidos=pedidos.filter(function(p){return String(p.id)!==id;});
       renderPedidos(); renderPedidosDomicilio();
@@ -3164,7 +3179,7 @@ function confirmarConversionPedidoLocal(pedido, folio, operationId) {
     estado.estado=err || !res || typeof res.ok!=='boolean' ? 'incierta' : 'rechazada';
     guardarConversionesPedidoLocal();
     renderPedidos(); renderPedidosDomicilio();
-    pedAlrt('La venta '+folio+' ya está guardada. La conversión del pedido '+id+' no quedó confirmada. Revisa su estado; no vuelvas a venderlo.','e');
+    pedAlrt('La venta '+folio+' ya está guardada. La conversión del pedido '+id+' no quedó confirmada. Revisa su estado; no vuelvas a venderlo.','e','conversion'+id);
     actualizarBotonVenta_();
   }
   try{apiPostViaJSONP({accion:'marcar_pedido_convertido',id:pedido.id,folio:folio,operation_id:operationId},resultado);}
@@ -3809,6 +3824,7 @@ function montarReferenciaVentaLocal(){
         if(conversion){
           if(conversion.folio!==Number(res.folio)){text.textContent='El folio local requiere revisión.';return;}
           conversion.estado='confirmada';
+          quitarAvisosPedidos_('ped', function(k){ return k==='conversion'+res.pedido_conciliado; });
           if(!guardarConversionesPedidoLocal()){text.textContent='No se pudo guardar la confirmación local.';return;}
         }
         liberarReferenciaVentaLocal(r);
@@ -3923,7 +3939,7 @@ function toggleOjo(inputId, btn) {
   else { inp.type='password'; btn.innerHTML='<span class="eye-icon"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>'; }
 }
 
-function limpiar(){items=[];pagosVenta=[{metodo:'',monto:0}];renderItems();document.getElementById('cli').value='';document.getElementById('barcode').value='';document.getElementById('msel-input').value='';document.getElementById('msel').value='';document.getElementById('msel-list').style.display='none';document.getElementById('lote-row').style.display='none';document.getElementById('crow').style.display='none';document.getElementById('pre').value='';}
+function limpiar(){window._pedidoEnConversion=null;items=[];pagosVenta=[{metodo:'',monto:0}];renderItems();document.getElementById('cli').value='';document.getElementById('barcode').value='';document.getElementById('msel-input').value='';document.getElementById('msel').value='';document.getElementById('msel-list').style.display='none';document.getElementById('lote-row').style.display='none';document.getElementById('crow').style.display='none';document.getElementById('pre').value='';}
 
 function receptorDeVenta_(v){
   var nom = String((v && v.cliente) || '').trim().toLowerCase();
@@ -5363,13 +5379,14 @@ function renderPedidos(){
         '<div><div style="font-weight:600">'+etiquetaPedido_(p.id)+p.nombre+'</div>'+
         (p.telefono?'<div class="sm">'+p.telefono+'</div>':'')+
         '<div class="sm">'+(p.cantidad>1?'<b>'+p.cantidad+'x</b> ':'')+p.medicamento+'</div>'+
-        (tieneAnticipo?'<div class="sm" style="color:#30a46c;font-weight:600">Anticipo: $'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+' ('+(p.anticipo_metodo||'')+')</div>':'')+
+        (tieneAnticipo?'<div class="sm" style="color:#30a46c;font-weight:600">Anticipo: $'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+' ('+metodoAnticipo_(p.anticipo_metodo)+')</div>':'')+
         '</div>'+
       '</div>'+
       '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">'+
         (tieneAnticipo
           ? '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="imprimirComprobante(\''+p.id+'\')">Comprobante</button>'
           : '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="registrarAnticipoInline(\''+p.id+'\')">+ Anticipo</button>') +
+        '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="cambiarTipoPedido(\''+p.id+'\')">Cambiar a domicilio</button>'+
         '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="cancelarPedido(\''+p.id+'\')">Cancelar</button>'+
         '<button class="btn btnp" style="font-size:11px;padding:5px 8px" onclick="convertirPedido(\''+p.id+'\')">Convertir a venta</button>'+
       '</div></div>';
@@ -5402,21 +5419,227 @@ function filtrarPedMed(){
 function seleccionarPedMed(nombre){
   document.getElementById('ped-med').value = nombre;
   document.getElementById('ped-med-list').style.display='none';
+  revisarFaltantes_('ped');
 }
 
+// Nombre con el que se muestra el método. Reconoce los registros anteriores ("Tarjeta", "TARJETA", "Tarjeta de crédito"…) sin cambiarlos en la hoja.
+function metodoAnticipo_(texto){
+  var t = String(texto||'').trim().toLowerCase();
+  if(/^tarjeta/.test(t)) return /link/.test(t) ? 'Tarjeta MP (link)' : 'Tarjeta MP';
+  if(/^efectivo/.test(t)) return 'Efectivo';
+  if(/^transferencia/.test(t)) return 'Transferencia';
+  return texto||'';
+}
 function registrarAnticipoInline(id){
-  var monto = prompt('¿Cuánto dejó de anticipo el cliente?');
-  if(monto===null) return;
-  var m = Number(monto);
-  if(!m || m<=0){ pedAlrt('Monto inválido.','e'); return; }
-  var metodo = prompt('Método de pago (Transferencia / Efectivo / Tarjeta):','Transferencia') || '';
-  apiPostViaJSONP({accion:'actualizar_anticipo_pedido', id:id, anticipo_monto:m, anticipo_metodo:metodo}, function(err,res){
-    if(err || !res || !res.ok){ pedAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa el anticipo del pedido.' : 'No se pudo registrar el anticipo.','e'); return; }
-    var p = pedidos.find(function(x){ return String(x.id)===String(id); });
-    if(p){ p.anticipo_monto=m; p.anticipo_metodo=metodo; }
-    renderPedidos();
-    pedAlrt('Anticipo registrado.','s');
-    imprimirComprobante(id);
+  var p = pedidos.find(function(x){ return String(x.id)===String(id); });
+  if(!p || document.getElementById('form-anticipo')) return;
+  var avisar = avisarPedido_(id);
+  var fase = '', releer = false, datos = null;
+  function nodo(tag, estilo, texto){ var n=document.createElement(tag); if(estilo) n.setAttribute('style',estilo); if(texto) n.textContent=texto; return n; }
+  var fondo = nodo('div','position:fixed;inset:0;z-index:9000;background:rgba(2,6,23,.7);display:flex;align-items:center;justify-content:center;padding:16px');
+  fondo.id = 'form-anticipo';
+  var caja = nodo('form','background:var(--bg-2,#1e293b);border:1px solid var(--border,#475569);border-radius:12px;padding:20px;width:100%;max-width:400px;max-height:90vh;overflow:auto');
+  caja.noValidate = true; caja.setAttribute('role','dialog'); caja.setAttribute('aria-modal','true'); caja.setAttribute('aria-labelledby','fa-titulo');
+  var titulo = nodo('div','font-weight:600;font-size:16px;margin-bottom:4px','Anticipo del pedido #'+p.id); titulo.id = 'fa-titulo';
+  caja.appendChild(titulo);
+  caja.appendChild(nodo('div','font-size:13px;margin-bottom:12px',(p.nombre||'')+' · '+(Number(p.cantidad)>1?p.cantidad+' x ':'')+(p.medicamento||'')));
+  var campos = nodo('fieldset','border:0;padding:0;margin:0;min-width:0');
+  function campo(idCampo, texto, tag){
+    var l = nodo('label','',texto), i = document.createElement(tag);
+    l.htmlFor = i.id = idCampo; i.setAttribute('style','width:100%;margin-bottom:12px');
+    campos.appendChild(l); campos.appendChild(i); return i;
+  }
+  var monto = campo('fa-monto','Monto *','input'), metodo = campo('fa-metodo','Método de pago *','select');
+  monto.type = 'number'; monto.min = '0'; monto.step = '0.01';
+  ['','Efectivo','Transferencia','Tarjeta MP'].forEach(function(m){ var o=nodo('option','',m||'Elige el método…'); o.value=m; metodo.appendChild(o); });
+  caja.appendChild(campos);
+  var aviso = nodo('div','margin:0 0 10px'); aviso.id = 'fa-aviso'; aviso.setAttribute('role','status'); aviso.hidden = true; caja.appendChild(aviso);
+  var pie = nodo('div','display:flex;gap:8px;justify-content:flex-end'), cerrar = nodo('button','','Volver'), enviar = nodo('button','','Registrar anticipo');
+  cerrar.type = 'button'; enviar.type = 'submit'; cerrar.className = 'btn'; enviar.className = 'btn btnp'; cerrar.id = 'fa-cerrar'; enviar.id = 'fa-enviar';
+  pie.appendChild(cerrar); pie.appendChild(enviar); caja.appendChild(pie); fondo.appendChild(caja);
+  function decir(texto){ aviso.hidden = !texto; aviso.textContent = texto; aviso.className = 'alrt ale'; }
+  function ponerFase(f){
+    fase = f; campos.disabled = f!==''; enviar.disabled = cerrar.disabled = f==='enviando';
+    enviar.textContent = f==='enviando' ? 'Registrando…' : f==='duda' ? 'Reintentar' : 'Registrar anticipo';
+  }
+  function montoMal(){ var m = Number(monto.value); return !(m>0) || Math.abs(m*100-Math.round(m*100))>0.0001; }
+  // Nombra sólo lo que está marcado en rojo. Devuelve si falta algo.
+  function explicar(){
+    var rojoMonto = monto.hasAttribute('aria-invalid'), rojoMetodo = metodo.hasAttribute('aria-invalid'), faltan = [];
+    if(rojoMonto && !monto.value) faltan.push('el monto');
+    if(rojoMetodo) faltan.push('el método de pago');
+    decir([textoFaltan_(faltan), rojoMonto && monto.value ? 'El monto debe ser mayor a cero, con dos decimales como máximo.' : ''].filter(Boolean).join(' '));
+    return rojoMonto || rojoMetodo;
+  }
+  monto.oninput = metodo.oninput = metodo.onchange = function(){
+    if(!monto.hasAttribute('aria-invalid') && !metodo.hasAttribute('aria-invalid')) return;
+    if(!montoMal()) marcarCampo_(monto,false);
+    if(metodo.value) marcarCampo_(metodo,false);
+    explicar();
+  };
+  cerrar.onclick = function(){
+    if(fase==='enviando') return;
+    fondo.remove();
+    if(fase==='duda' || releer) releerPedidos_();   // sin confirmar o la lista estaba atrasada
+  };
+  caja.onsubmit = function(ev){
+    ev.preventDefault();
+    if(fase==='enviando') return;
+    var dudaAntes = fase==='duda';
+    if(!dudaAntes){
+      var centavos = Math.round(Number(monto.value)*100);
+      marcarCampo_(monto, montoMal()); marcarCampo_(metodo, !metodo.value);
+      if(explicar()){ (montoMal() ? monto : metodo).focus(); return; }
+      datos = {accion:'actualizar_anticipo_pedido', id:String(p.id), anticipo_monto:centavos/100, anticipo_metodo:metodo.value, solo_si_vacio:true};
+    }
+    ponerFase('enviando'); decir('');
+    apiPostViaJSONP(datos, function(err,res){
+      if(!err && res && res.ok===true){
+        fondo.remove();
+        p = pedidos.find(function(x){ return String(x.id)===String(id); }) || p;
+        p.anticipo_monto = datos.anticipo_monto; p.anticipo_metodo = datos.anticipo_metodo;
+        renderPedidos(); renderPedidosDomicilio();
+        avisar('Anticipo del pedido #'+p.id+' registrado.','s');
+        imprimirComprobante(id, p);
+        return;
+      }
+      if(err && err.sesionVencida){ ponerFase(dudaAntes ? 'duda' : ''); decir(err.message); return; }
+      var seguro = !err && res && (res.estado==='RECHAZADO_SIN_ESCRITURA' || (!dudaAntes && /^AUTH_/.test(String(res.codigo||''))));
+      if(seguro && /^(ANTICIPO_YA_REGISTRADO|PEDIDO_)/.test(String(res.codigo||''))) releer = true;
+      ponerFase(seguro ? '' : 'duda');
+      decir(seguro ? (res.error || 'No se registró el anticipo.') : 'Sin confirmar: '+((!err && res && res.codigo && res.error) || 'el servidor no contestó.')+' Presiona Reintentar; no se registrará dos veces.');
+    });
+  };
+  document.body.appendChild(fondo);
+  monto.focus();
+}
+
+// B: cada captura lleva una referencia. Se conserva hasta que el servidor contesta: repetirla no crea otro pedido.
+var referenciaPedido_ = {};
+function datosPedidoConReferencia_(forma, datos){
+  datos.operation_id = referenciaPedido_[forma] = referenciaPedido_[forma] || crypto.randomUUID();
+  return datos;
+}
+// Texto del error, o '' si el pedido quedó registrado.
+function resultadoPedido_(forma, err, res, rechazo){
+  if(err) return err.sesionVencida ? err.message : 'Sin confirmar: el servidor no contestó. Vuelve a presionar Registrar; no se duplicará.';
+  if(res && res.codigo==='OCUPADO') return res.error;
+  referenciaPedido_[forma] = '';
+  if(res && res.ok) return '';
+  return res && res.codigo==='PEDIDO_YA_REGISTRADO' ? res.error+' Presiona Actualizar y revísalo antes de registrar otro.' : rechazo;
+}
+function agregarPedidoLocal_(p){
+  var falla = pedidos.cargaFallida;
+  pedidos = pedidos.filter(function(x){ return String(x.id)!==p.id; });
+  pedidos.cargaFallida = falla;
+  pedidos.unshift(p);
+}
+/* ── Entrega B: cambiar un pedido entre Domicilio y Mostrador (igual en el POS y en Admin) ── */
+function tipoPedido_(p) { return String(p.tipo || 'mostrador').trim().toLowerCase(); }
+function nombreTipo_(t) { return t === 'domicilio' ? 'Domicilio' : 'Mostrador'; }
+function abrirCambioTipo_(p, conMotivo, alTerminar) {
+  if (document.getElementById('cambio-tipo')) return;
+  var nuevo = tipoPedido_(p) === 'domicilio' ? 'mostrador' : 'domicilio', datos = null, fase = '';
+  function nodo(tag, estilo, texto) { var n = document.createElement(tag); if (estilo) n.setAttribute('style', estilo); if (texto) n.textContent = texto; return n; }
+  var fondo = nodo('div', 'position:fixed;inset:0;z-index:9000;background:rgba(2,6,23,.7);display:flex;align-items:center;justify-content:center;padding:16px');
+  fondo.id = 'cambio-tipo';
+  var caja = nodo('div', 'background:var(--bg-2,#1e293b);border:1px solid var(--border,#475569);border-radius:12px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow:auto');
+  caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-modal', 'true'); caja.setAttribute('aria-labelledby', 'ct-titulo');
+  var titulo = nodo('div', 'font-weight:600;font-size:16px;margin-bottom:4px', 'Cambiar pedido #' + p.id + ' a ' + nombreTipo_(nuevo)); titulo.id = 'ct-titulo';
+  caja.appendChild(titulo);
+  caja.appendChild(nodo('div', 'font-size:13px;margin-bottom:12px', (p.nombre || '') + ' · ' + (Number(p.cantidad) > 1 ? p.cantidad + ' x ' : '') + (p.medicamento || '')));
+  var campos = nodo('fieldset', 'border:0;padding:0;margin:0;min-width:0');
+  function campo(id, texto, tag, valor) {
+    var l = nodo('label', '', texto), i = document.createElement(tag);
+    l.htmlFor = i.id = id; i.setAttribute('style', 'width:100%;margin-bottom:12px'); i.value = valor || '';
+    campos.appendChild(l); campos.appendChild(i); return i;
+  }
+  function opcion(tipo, id, valor, texto) {
+    var l = nodo('label', 'display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;font-size:13px;cursor:pointer'), i = document.createElement('input');
+    i.type = tipo; i.id = id; i.value = valor; i.setAttribute('style', 'width:16px;height:16px;min-height:0!important;padding:0!important;flex:none;margin:1px 0 0');
+    if (tipo === 'radio') i.name = 'ct-envio';
+    l.appendChild(i); l.appendChild(nodo('span', '', texto)); campos.appendChild(l); return i;
+  }
+  var direccion = null, monto = null, motivo = null;
+  if (nuevo === 'domicilio') {
+    direccion = campo('ct-direccion', 'Dirección de entrega *', 'textarea', p.direccion);
+    campos.appendChild(nodo('div', 'font-size:12px;font-weight:600;margin-bottom:6px', 'Costo del envío *'));
+    opcion('radio', 'ct-pagado', 'pagado', 'Ya está pagado, o no tiene costo');
+    opcion('radio', 'ct-sin-pagar', 'sin_pagar', 'Falta cobrarlo');
+  } else {
+    campos.appendChild(nodo('div', 'font-size:12px;font-weight:600;margin-bottom:6px', '¿Ya se había cobrado el envío? *'));
+    opcion('radio', 'ct-no-cobrado', 'no_cobrado', 'No se cobró');
+    opcion('radio', 'ct-cobrado', 'cobrado', 'Sí se cobró. Queda anotado para que Administración lo devuelva o lo abone');
+    monto = campo('ct-monto', 'Importe del envío cobrado', 'input', ''); monto.type = 'number'; monto.min = '0'; monto.step = '0.01';
+  }
+  if (conMotivo) { motivo = campo('ct-motivo', 'Motivo (obligatorio si hubo una guía en las últimas 72 horas)', 'input', ''); motivo.maxLength = 300; }
+  var sinGuia = opcion('checkbox', 'ct-sin-guia', '1', 'Confirmo que no se ha pedido guía para este pedido, ni en el panel ni por WhatsApp');
+  caja.appendChild(campos);
+  var aviso = nodo('div', 'margin:10px 0'); aviso.id = 'ct-aviso'; aviso.setAttribute('role', 'status'); aviso.hidden = true; caja.appendChild(aviso);
+  var pie = nodo('div', 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px');
+  var cerrar = nodo('button', '', 'Volver'), enviar = nodo('button', '', 'Cambiar a ' + nombreTipo_(nuevo));
+  cerrar.type = enviar.type = 'button'; cerrar.className = 'btn'; enviar.className = 'btn btnp'; cerrar.id = 'ct-cerrar'; enviar.id = 'ct-enviar';
+  pie.appendChild(cerrar); pie.appendChild(enviar); caja.appendChild(pie); fondo.appendChild(caja);
+  function decir(texto, tipo) { aviso.hidden = !texto; aviso.textContent = texto; aviso.className = 'alrt ' + ({ e:'ale', s:'als' }[tipo] || 'ali'); }
+  function ponerFase(f) {
+    fase = f;
+    campos.disabled = f !== ''; enviar.disabled = f === 'enviando'; cerrar.disabled = f === 'enviando'; enviar.style.display = f === 'listo' ? 'none' : '';
+    enviar.textContent = f === 'enviando' ? 'Cambiando…' : f === 'duda' ? 'Reintentar' : 'Cambiar a ' + nombreTipo_(nuevo);
+    cerrar.textContent = f === 'listo' || f === 'duda' ? 'Cerrar' : 'Volver';
+  }
+  cerrar.onclick = function() {
+    if (fase === 'enviando') return;
+    fondo.remove();
+    if (fase === 'duda') alTerminar(null);   // sin confirmar: se vuelve a leer la lista
+  };
+  enviar.onclick = function() {
+    if (fase === 'enviando' || fase === 'listo') return;
+    var dudaAntes = fase === 'duda';
+    if (!dudaAntes) {
+      var envio = campos.querySelector('input[name="ct-envio"]:checked');
+      if (direccion && direccion.value.trim().length < 5) { decir('Escribe la dirección de entrega.', 'e'); direccion.focus(); return; }
+      if (!envio) { decir('Indica qué pasó con el costo del envío.', 'e'); return; }
+      if (envio.value === 'cobrado' && !(Number(monto.value) > 0)) { decir('Escribe cuánto se cobró de envío.', 'e'); monto.focus(); return; }
+      if (!sinGuia.checked) { decir('Confirma que no se ha pedido guía para este pedido.', 'e'); return; }
+      datos = { accion:'cambiar_tipo_pedido', operation_id:crypto.randomUUID(), id:String(p.id), tipo:nuevo, envio:envio.value, sin_guia:true,
+        direccion:direccion ? direccion.value.trim() : '', envio_monto:envio.value === 'cobrado' ? Number(monto.value) : 0, motivo:motivo ? motivo.value.trim() : '',
+        visto:{ tipo:p.tipo, direccion:p.direccion, medicamento:p.medicamento, cantidad:p.cantidad, anticipo_monto:p.anticipo_monto, numero_guia:p.numero_guia } };
+    }
+    ponerFase('enviando'); decir('');
+    apiPost(datos, function(err, res) {
+      if (!err && res && res.ok === true) {
+        ponerFase('listo');
+        decir('El pedido #' + p.id + ' ahora es de ' + nombreTipo_(res.tipo) + '.' + (res.pago_confirmado ? ' La confirmación de pago se conserva.' : '') +
+          (Number(res.envio_pendiente) > 0 ? ' Quedó anotado un envío por devolver o abonar de $' + Number(res.envio_pendiente).toFixed(2) + '; lo resuelve Administración.' : '') +
+          ' Avisa al cliente: Sofía puede seguir mencionando la entrega anterior.', 's');
+        alTerminar(res); return;
+      }
+      if (err && err.sesionVencida) { ponerFase(dudaAntes ? 'duda' : ''); decir(err.message, 'e'); return; }
+      var seguro = !err && res && (res.estado === 'RECHAZADO_SIN_ESCRITURA' || (!dudaAntes && /^AUTH_/.test(String(res.codigo || ''))));
+      ponerFase(seguro ? '' : 'duda');
+      decir(seguro ? (res.error || 'No se cambió el pedido.') : 'Sin confirmar: ' + ((!err && res && res.codigo && res.error) || 'el servidor no contestó.') + ' Presiona Reintentar; no se aplicará dos veces.', 'e');
+    });
+  };
+  document.body.appendChild(fondo);
+  (direccion || campos.querySelector('input')).focus();
+}
+function cambiarTipoPedido(id){
+  var p = pedidos.find(function(x){ return String(x.id)===String(id); });
+  if(!p) return;
+  var avisar = avisarPedido_(id);
+  if(ventaOperacionPendiente){ avisar('Hay una venta sin confirmar. Termínala antes de cambiar un pedido.','e'); return; }
+  if(items.length && window._pedidoEnConversion && String(window._pedidoEnConversion.id)===String(id)){ avisar('Este pedido está cargado en la venta en curso. Termínala o presiona Limpiar antes de cambiarlo.','e'); return; }
+  cargarConversionesPedidoLocal();
+  if(conversionesPedidoError || conversionesPedidoPendientes[String(id)]){ avisar('Este pedido tiene una venta guardada por revisar. Revísala antes de cambiarlo.','e'); return; }
+  abrirCambioTipo_(p, false, function(res){
+    if(res){ p.tipo=res.tipo; p.direccion=res.direccion; renderPedidos(); renderPedidosDomicilio(); return; }
+    releerPedidos_();
+  });
+}
+function releerPedidos_(){
+  apiGet('pedidos', function(err,data){
+    if(!err && data && Array.isArray(data.pedidos)){ pedidos = data.pedidos; listaPedidosActualizada_(); } else pedidos.cargaFallida = true;
+    renderPedidos(); renderPedidosDomicilio();
   });
 }
 
@@ -5428,8 +5651,7 @@ function guardarPedido(){
   var antMonto = Number(document.getElementById('ped-anticipo-monto').value)||0;
   var antMetodo = document.getElementById('ped-anticipo-metodo').value||'';
   var totalEst = document.getElementById('ped-total-estimado').value||'';
-  if(!nombre||!med){ pedAlrt('Nombre y medicamento son obligatorios','e'); return; }
-  if(antMonto>0 && !antMetodo){ pedAlrt('Selecciona el método del anticipo.','e'); return; }
+  if(!pedidoCompleto_('ped')) return;
 
   // Verifica si el cliente ya existe (por nombre o teléfono) para no duplicar
   var telN = normTel(tel);
@@ -5444,13 +5666,12 @@ function guardarPedido(){
 
   function guardarPedidoFinal(){
     var notas = totalEst ? ('Total estimado: $'+Number(totalEst).toLocaleString('es-MX',{minimumFractionDigits:2})) : '';
-    apiPostViaJSONP({accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas}, function(err,res){
+    apiPostViaJSONP(datosPedidoConReferencia_('mostrador',{accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas}), function(err,res){
       btn.disabled=false; btn.textContent='+ Registrar pedido';
-      if(err || !res || !res.ok){
-        pedAlrt(err ? (err.sesionVencida ? err.message : 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa la lista antes de volver a registrarlo.') : 'No se guardó el pedido. Revisa los datos e intenta de nuevo.','e'); return;
-      }
+      var falla = resultadoPedido_('mostrador', err, res, 'No se guardó el pedido. Revisa los datos e intenta de nuevo.');
+      if(falla){ pedAlrt(falla,'e','registro'); return; }
       var nuevoPed = {id:String(res.id), nombre:nombre, telefono:tel, medicamento:med, cantidad:cant, sucursal:sucursal, estado:'pendiente', anticipo_monto:antMonto, anticipo_metodo:antMetodo, notas:notas};
-      pedidos.unshift(nuevoPed);
+      agregarPedidoLocal_(nuevoPed);
       document.getElementById('ped-nombre').value='';
       document.getElementById('ped-tel').value='';
       document.getElementById('ped-med').value='';
@@ -5460,7 +5681,7 @@ function guardarPedido(){
       document.getElementById('ped-total-estimado').value='';
       document.getElementById('ped-dup').style.display='none';
       renderPedidos();
-      pedAlrt('Pedido registrado.','s');
+      pedAlrt('Pedido #'+res.id+' registrado.','s');
       if(antMonto>0) imprimirComprobante(res.id, nuevoPed);
     });
   }
@@ -5479,8 +5700,9 @@ function guardarPedido(){
 
 function cancelarPedido(id){
   if(!confirm('¿Cancelar este pedido?')) return;
+  var avisar = avisarPedido_(id);
   apiPostViaJSONP({accion:'cancelar_pedido',id:id}, function(err,res){
-    if(err || !res || !res.ok){ pedAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa si el pedido sigue en la lista.' : 'No se pudo cancelar. Intenta de nuevo.','e'); return; }
+    if(err || !res || !res.ok){ avisar(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa si el pedido sigue en la lista.' : 'No se pudo cancelar. Intenta de nuevo.','e'); return; }
     pedidos = pedidos.filter(function(p){ return String(p.id)!==String(id); });
     renderPedidos();
   });
@@ -5536,7 +5758,10 @@ function mostrarConsultaConversionLocal(id){
       consultando=false;boton.setAttribute('aria-disabled','false');
       var mensajes={convertido_mismo_folio:'El pedido registra la conversión con este folio.',pendiente:'El pedido todavía figura pendiente y sin folio.',folio_incompatible:'El pedido registra un folio diferente. Requiere revisión.',cancelado:'El pedido figura cancelado.',requiere_revision:'Los datos del pedido requieren revisión.'};
       var mensaje='No se pudo comprobar el estado. Revisa tu acceso e inténtalo de nuevo.';
-      if(sesion===authToken && !err && res && res.ok===true && Object.prototype.hasOwnProperty.call(mensajes,res.estado)) mensaje=mensajes[res.estado];
+      if(sesion===authToken && !err && res && res.ok===true && Object.prototype.hasOwnProperty.call(mensajes,res.estado)){
+        mensaje=mensajes[res.estado];
+        if(res.estado==='convertido_mismo_folio') quitarAvisosPedidos_('ped', function(k){ return k==='conversion'+id; });
+      }
       texto.textContent=mensaje+' El aviso se conserva. No repitas la venta.';
     }
     try{apiPostViaJSONP({accion:'consultar_conversion_pedido',id:String(id),folio:folio},resultado);}catch(err){resultado(err);}
@@ -5545,11 +5770,12 @@ function mostrarConsultaConversionLocal(id){
 }
 
 function convertirPedido(id){
-  if(ventaOperacionPendiente){pedAlrt('Hay una venta sin confirmar. Termínala antes de cobrar otro pedido.','e');return;}
+  var avisar = avisarPedido_(id);
+  if(ventaOperacionPendiente){avisar('Hay una venta sin confirmar. Termínala antes de cobrar otro pedido.','e');return;}
   cargarConversionesPedidoLocal();
-  if(conversionesPedidoError){pedAlrt('No se pudieron leer los avisos de conversión. Revisa las ventas guardadas antes de continuar.','e');return;}
+  if(conversionesPedidoError){avisar('No se pudieron leer los avisos de conversión. Revisa las ventas guardadas antes de continuar.','e');return;}
   if(conversionesPedidoPendientes[String(id)]){
-    pedAlrt('Este pedido tiene una venta guardada. Revisa la conversión antes de continuar.','e');
+    avisar('Este pedido tiene una venta guardada. Revisa la conversión antes de continuar.','e');
     mostrarConsultaConversionLocal(String(id));
     return;
   }
@@ -5671,11 +5897,11 @@ function convertirPedido(id){
   var msg = 'Pedido de '+p.nombre+':\n\n';
   msg += ok.length ? ('AGREGADO AL CARRITO:\n'+ok.join('\n')+'\n\n(El lote elegido es el que caduca primero. Aparece en la columna Lote del carrito.)') : 'No se agregó ningún producto automáticamente.';
   if(pend.length) msg += '\n\nPENDIENTE (agregar a mano):\n• '+pend.join('\n• ');
-  if(Number(p.anticipo_monto)>0) msg += '\n\n⚠ Este pedido tiene un anticipo registrado de '+money(p.anticipo_monto)+' ('+p.anticipo_metodo+').\nCobra SOLO la diferencia en mostrador.';
+  if(Number(p.anticipo_monto)>0) msg += '\n\n⚠ Este pedido tiene un anticipo registrado de '+money(p.anticipo_monto)+' ('+metodoAnticipo_(p.anticipo_metodo)+').\nCobra SOLO la diferencia en mostrador.';
   alert(msg);
 
   document.getElementById('cli').scrollIntoView({behavior:'smooth',block:'center'});
-  pedAlrt(ok.length ? 'Pedido cargado en Nueva Venta: revisa productos, lotes y cantidades antes de guardar.' : 'Pedido cargado en Nueva Venta. Agrega los productos y guarda.', pend.length?'i':'s');
+  avisar(ok.length ? 'Pedido cargado en Nueva Venta: revisa productos, lotes y cantidades antes de guardar.' : 'Pedido cargado en Nueva Venta. Agrega los productos y guarda.', pend.length?'i':'s');
 }
 
 function imprimirComprobante(id, pedidoDirecto){
@@ -5700,7 +5926,7 @@ function imprimirComprobante(id, pedidoDirecto){
       '<div>Fecha: '+new Date().toLocaleDateString('es-MX')+'</div>'+
       '<div>Referencia: #'+String(p.id).slice(-6)+'</div></div>'+
     '<div class="tp-box tp-bold" style="font-size:12pt"><div class="tp-row"><span>Anticipo recibido:</span><span>$'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+'</span></div>'+
-      '<div class="tp-row"><span>Método:</span><span>'+(p.anticipo_metodo||'')+'</span></div>'+saldo+'</div>'+
+      '<div class="tp-row"><span>Método:</span><span>'+metodoAnticipo_(p.anticipo_metodo)+'</span></div>'+saldo+'</div>'+
     '<div class="tp-center" style="margin-top:6px;font-size:10pt">Conserva este comprobante.<br>Se descontará al completar tu compra.</div>'+
     '</div>';
   var iframe = document.createElement('iframe');
@@ -5728,6 +5954,7 @@ function filtrarPedomMed(){
 function seleccionarPedomMed(nombre){
   document.getElementById('pedom-med').value = nombre;
   document.getElementById('pedom-med-list').style.display='none';
+  revisarFaltantes_('pedom');
 }
 
 function renderPedidosDomicilio(){
@@ -5743,7 +5970,7 @@ function renderPedidosDomicilio(){
       (p.telefono?'<div class="sm">'+p.telefono+'</div>':'')+
       '<div class="sm">'+p.medicamento+'</div>'+
       '<div class="sm" style="color:var(--text-3)">Dirección: '+(p.direccion||'Sin dirección')+'</div>'+
-      (tieneAnticipo?'<div class="sm" style="color:#30a46c;font-weight:600">Anticipo: $'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+' ('+(p.anticipo_metodo||'')+')</div>':'')+
+      (tieneAnticipo?'<div class="sm" style="color:#30a46c;font-weight:600">Anticipo: $'+Number(p.anticipo_monto).toLocaleString('es-MX',{minimumFractionDigits:2})+' ('+metodoAnticipo_(p.anticipo_metodo)+')</div>':'')+
       (p.numero_guia?'<div class="sm" style="color:#185FA5;font-weight:600">Guía: '+p.numero_guia+'</div>':'')+
       '</div>'+
       '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">'+
@@ -5751,6 +5978,7 @@ function renderPedidosDomicilio(){
           ? '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="imprimirComprobante(\''+p.id+'\')">Comprobante</button>'
           : '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="registrarAnticipoInline(\''+p.id+'\')">+ Anticipo</button>') +
         '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="registrarGuiaInline(\''+p.id+'\')">'+(p.numero_guia?'Editar guía':'+ Guía')+'</button>'+
+        '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="cambiarTipoPedido(\''+p.id+'\')">Cambiar a mostrador</button>'+
         '<button class="btn" style="font-size:11px;padding:5px 8px" onclick="cancelarPedido(\''+p.id+'\')">Cancelar</button>'+
         '<button class="btn btnp" style="font-size:11px;padding:5px 8px" onclick="convertirPedido(\''+p.id+'\')">Convertir a venta</button>'+
       '</div></div>';
@@ -5763,13 +5991,14 @@ function registrarGuiaInline(id){
   var actual = p && p.numero_guia ? p.numero_guia : '';
   var guia = prompt('Número de guía de La Mensajería MX:', actual);
   if(guia===null) return;
+  var avisar = avisarPedido_(id);
   guia = guia.trim();
-  if(!guia){ pedomAlrt('El número de guía no puede quedar vacío.','e'); return; }
+  if(!guia){ avisar('El número de guía no puede quedar vacío.','e'); return; }
   apiPostViaJSONP({accion:'actualizar_guia_pedido', id:id, numero_guia:guia}, function(err,res){
-    if(err || !res || !res.ok){ pedomAlrt(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa el número de guía.' : 'No se pudo guardar el número de guía.','e'); return; }
+    if(err || !res || !res.ok){ avisar(err && !err.sesionVencida ? 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa el número de guía.' : 'No se pudo guardar el número de guía.','e'); return; }
     if(p){ p.numero_guia = guia; }
     renderPedidosDomicilio();
-    pedomAlrt('Número de guía guardado.','s');
+    avisar('Número de guía guardado.','s');
   });
 }
 
@@ -5782,9 +6011,7 @@ function guardarPedidoDomicilio(){
   var antMonto = Number(document.getElementById('pedom-anticipo-monto').value)||0;
   var antMetodo = document.getElementById('pedom-anticipo-metodo').value||'';
   var totalEst = document.getElementById('pedom-total-estimado').value||'';
-  if(!nombre||!med){ pedomAlrt('Nombre y medicamento son obligatorios','e'); return; }
-  if(!dir){ pedomAlrt('La dirección es obligatoria para envíos a domicilio','e'); return; }
-  if(antMonto>0 && !antMetodo){ pedomAlrt('Selecciona el método del anticipo.','e'); return; }
+  if(!pedidoCompleto_('pedom')) return;
 
   var telN = normTel(tel);
   var existente = clientes.find(function(c){
@@ -5798,11 +6025,12 @@ function guardarPedidoDomicilio(){
 
   function guardarFinal(){
     var notas = totalEst ? ('Total estimado: $'+Number(totalEst).toLocaleString('es-MX',{minimumFractionDigits:2})) : '';
-    apiPostViaJSONP({accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas,tipo:'domicilio',direccion:dir}, function(err,res){
+    apiPostViaJSONP(datosPedidoConReferencia_('domicilio',{accion:'guardar_pedido',nombre:nombre,telefono:tel,medicamento:med,cantidad:cant,sucursal:sucursal,anticipo_monto:antMonto,anticipo_metodo:antMetodo,notas:notas,tipo:'domicilio',direccion:dir}), function(err,res){
       btn.disabled=false; btn.textContent='+ Registrar envío';
-      if(err || !res || !res.ok){ pedomAlrt(err ? (err.sesionVencida ? err.message : 'Sin confirmar: el servidor no contestó. Pulsa Actualizar y revisa la lista antes de volver a registrarlo.') : 'No se guardó el envío. Revisa los datos e intenta de nuevo.','e'); return; }
+      var falla = resultadoPedido_('domicilio', err, res, 'No se guardó el envío. Revisa los datos e intenta de nuevo.');
+      if(falla){ pedomAlrt(falla,'e','registro'); return; }
       var nuevoPed = {id:String(res.id), nombre:nombre, telefono:tel, medicamento:med, cantidad:cant, sucursal:sucursal, estado:'pendiente', anticipo_monto:antMonto, anticipo_metodo:antMetodo, notas:notas, tipo:'domicilio', direccion:dir};
-      pedidos.unshift(nuevoPed);
+      agregarPedidoLocal_(nuevoPed);
       document.getElementById('pedom-nombre').value='';
       document.getElementById('pedom-tel').value='';
       document.getElementById('pedom-dir').value='';
@@ -5812,7 +6040,7 @@ function guardarPedidoDomicilio(){
       document.getElementById('pedom-anticipo-metodo').value='';
       document.getElementById('pedom-total-estimado').value='';
       renderPedidosDomicilio();
-      pedomAlrt('Envío registrado.','s');
+      pedomAlrt('Pedido #'+res.id+' registrado.','s');
       if(antMonto>0) imprimirComprobante(res.id, nuevoPed);
     });
   }
@@ -5825,11 +6053,7 @@ function guardarPedidoDomicilio(){
   }
 }
 
-function pedomAlrt(msg,tipo){
-  var el = document.getElementById('pedom-alrt');
-  el.textContent = msg; el.className = 'alrt alrt-'+tipo; el.style.display = 'block';
-  setTimeout(function(){ el.style.display='none'; }, 4000);
-}
+function pedomAlrt(msg,tipo,clave){ avisoPedidos_('pedom',msg,tipo,clave); }
 
 function imprimirDatosEnvio(pedido){
   var html =
@@ -5854,13 +6078,80 @@ function imprimirDatosEnvio(pedido){
   setTimeout(function(){ iframe.contentWindow.focus(); iframe.contentWindow.print(); setTimeout(function(){document.body.removeChild(iframe);},1000); }, 300);
 }
 
-function pedAlrt(msg,tipo){
-  var el = document.getElementById('ped-alrt');
-  el.textContent = msg;
-  el.className = 'alrt alrt-'+tipo;
-  el.style.display = 'block';
-  setTimeout(function(){ el.style.display='none'; }, 4000);
+// B v4: avisos de Pedidos. Los errores se quedan hasta el siguiente intento de lo mismo (cada uno con su clave); lo demás dura 4 segundos.
+var avisosPedidos_ = {ped:{fijos:{},reloj:0}, pedom:{fijos:{},reloj:0}};
+function pintarAvisosFijos_(caja){
+  var a = avisosPedidos_[caja], el = document.getElementById(caja+'-alrt'), claves = Object.keys(a.fijos);
+  clearTimeout(a.reloj);
+  el.textContent = claves.map(function(k){ return a.fijos[k]; }).join('\n');
+  el.className = 'alrt ale';
+  el.style.cssText = 'white-space:pre-line;margin-bottom:10px;position:sticky;bottom:8px;z-index:5;background:#3a1a24';   // a la vista aunque el campo esté más arriba
+  el.style.display = claves.length ? 'block' : 'none';
 }
+function avisoPedidos_(caja, msg, tipo, clave){
+  var a = avisosPedidos_[caja], el = document.getElementById(caja+'-alrt');
+  if(tipo==='e'){ a.fijos[clave||'general'] = msg; pintarAvisosFijos_(caja); return; }
+  clearTimeout(a.reloj);
+  el.textContent = msg; el.className = 'alrt al'+tipo; el.style.cssText = 'margin-bottom:10px;display:block';
+  a.reloj = setTimeout(function(){ pintarAvisosFijos_(caja); }, 4000);   // si había un error pendiente, vuelve a verse
+}
+// Quita los errores cuya clave cumpla. Un aviso de éxito que se esté mostrando termina su tiempo.
+function quitarAvisosPedidos_(caja, cumple){
+  var a = avisosPedidos_[caja], claves = Object.keys(a.fijos).filter(cumple);
+  claves.forEach(function(k){ delete a.fijos[k]; });
+  if(claves.length) pintarAvisosFijos_(caja);
+}
+// Con la lista recién leída, los errores sobre un pedido de la lista ya se pueden comprobar en ella.
+function listaPedidosActualizada_(){
+  ['ped','pedom'].forEach(function(c){ quitarAvisosPedidos_(c, function(k){ return /^pedido/.test(k); }); });
+}
+// Nuevo intento sobre un pedido: quita su error anterior y avisa en la pestaña donde está el pedido.
+function avisarPedido_(id){
+  var p = pedidos.find(function(x){ return String(x.id)===String(id); }), clave = 'pedido'+id;
+  ['ped','pedom'].forEach(function(c){ quitarAvisosPedidos_(c, function(k){ return k===clave; }); });
+  var caja = p && tipoPedido_(p)==='domicilio' ? 'pedom' : 'ped';
+  return function(msg,tipo){ avisoPedidos_(caja, msg, tipo, clave); };
+}
+// Campos obligatorios: borde rojo en cada uno que falta, y un mensaje que nombra sólo esos.
+function marcarCampo_(el, falta){
+  if(falta){ el.style.setProperty('border-color','#ef4444','important'); el.setAttribute('aria-invalid','true'); }
+  else { el.style.removeProperty('border-color'); el.removeAttribute('aria-invalid'); }
+}
+function textoFaltan_(nombres){
+  return nombres.length ? 'Falta '+(nombres.length>1 ? nombres.slice(0,-1).join(', ')+' y ' : '')+nombres[nombres.length-1]+'.' : '';
+}
+function camposPedido_(caja){
+  function vacio(){ return !this.el.value.trim(); }
+  function campo(id, nombre, falta){ return {el:document.getElementById(caja+'-'+id), nombre:nombre, falta:falta||vacio}; }
+  var campos = [campo('nombre','el nombre del cliente')];
+  if(caja==='pedom') campos.push(campo('dir','la dirección'));
+  campos.push(campo('med','el medicamento'));
+  campos.push(campo('anticipo-metodo','el método del anticipo',function(){ return Number(document.getElementById(caja+'-anticipo-monto').value)>0 && !this.el.value; }));
+  return campos;
+}
+function pedidoCompleto_(caja){
+  quitarAvisosPedidos_(caja, function(k){ return k==='registro' || k==='faltan'; });
+  var faltan = camposPedido_(caja).filter(function(c){ var f=c.falta(); marcarCampo_(c.el,f); return f; });
+  if(!faltan.length) return true;
+  ['nombre','dir','med','anticipo-monto','anticipo-metodo'].forEach(function(id){
+    var el = document.getElementById(caja+'-'+id);
+    if(el) el.oninput = el.onchange = function(){ if(id==='med') (caja==='pedom' ? filtrarPedomMed : filtrarPedMed)(); revisarFaltantes_(caja); };
+  });
+  avisoPedidos_(caja, textoFaltan_(faltan.map(function(c){ return c.nombre; })), 'e', 'faltan');
+  faltan[0].el.focus();
+  return false;
+}
+// Al llenar un campo se quita su rojo y el mensaje nombra sólo lo que queda.
+function revisarFaltantes_(caja){
+  if(!avisosPedidos_[caja].fijos.faltan) return;
+  var quedan = camposPedido_(caja).filter(function(c){
+    if(!c.el.hasAttribute('aria-invalid')) return false;
+    var f = c.falta(); marcarCampo_(c.el,f); return f;
+  });
+  if(quedan.length) avisoPedidos_(caja, textoFaltan_(quedan.map(function(c){ return c.nombre; })), 'e', 'faltan');
+  else quitarAvisosPedidos_(caja, function(k){ return k==='faltan'; });
+}
+function pedAlrt(msg,tipo,clave){ avisoPedidos_('ped',msg,tipo,clave); }
 
 function buscarPrecio(){
   var q=document.getElementById('bqp').value.trim().toLowerCase();
